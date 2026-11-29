@@ -7,17 +7,17 @@
 
 ![Hermes Lark Streaming](assets/cover.jpg)
 
-Feishu/Lark CardKit 2.0 streaming cards for **Hermes >= 0.22.0**.
+Feishu/Lark CardKit 2.0 streaming cards for **Hermes >= 0.23.4**.
 
-Version 0.14.0 uses Hermes's native platform registry and stream frame contract. It subclasses the built-in Feishu adapter and keeps the `feishu` platform identity, credentials, authorization, sessions, threads and cron targets. Everything runs inside the Gateway process: no source patches, AST rewriting, monkey-patching or sidecar.
+Version 0.14.0 uses Hermes's native platform registry and stream frame contract. Feishu has left Hermes core, so the plugin ships the official `feishu` plugin's adapter source in-package, subclasses it and keeps the `feishu` platform identity, credentials, authorization, sessions, threads and cron targets. Everything runs inside the Gateway process: no source patches, AST rewriting, monkey-patching or sidecar.
 
 The existing card renderer provides reasoning/tool panels, image handling and long-card splitting. Native hooks supply supplemental telemetry; native stream frames are the only source of answer text. The registered standalone sender supports cron deliveries without a running Gateway.
 
 ## Requirements
 
-- Hermes **>= 0.22.0** with the built-in Feishu channel configured
+- Hermes **>= 0.23.4** whose core no longer bundles Feishu (`plugins/platforms/feishu`)
 - Python >= 3.11; Hermes manages its own runtime environment
-- `lark-oapi >= 1.6.4`, `PyYAML >= 6.0`
+- `lark-oapi >= 1.7.5, < 2`, `qrcode >= 7.4.2, < 8`, `PyYAML >= 6.0`
 - Feishu app permissions for sending/replying to messages, CardKit access and any media features used
 
 Read the [migration guide](MIGRATION.md) before upgrading: remove old injections using the OLD release before installing this version.
@@ -32,7 +32,21 @@ hermes gateway restart
 
 For local development, symlink the repository to `~/.hermes/plugins/hermes-lark-streaming`, then enable the plugin and restart as above. Restart the Gateway after source changes.
 
-The plugin replaces the `feishu` presentation adapter through the native platform registry. Existing channel settings, credentials, sessions and cron targets stay in place.
+The plugin registers the `feishu` platform through the native platform registry. Existing channel settings, credentials, sessions and cron targets stay in place.
+
+### Bundled official Feishu adapter
+
+`hermes_lark_streaming/_vendor/feishu/` is an unmodified copy of the [official `feishu` plugin](https://github.com/NousResearch/hermes-official-plugins/tree/main/feishu) at a pinned commit (MIT; source and commit in its `VENDORED` file). Never edit those files; local changes live in this plugin's own modules. This plugin is the only one that registers the `feishu` platform: **do not also install the official `feishu` plugin**, both would claim the same platform name.
+
+The registration reuses the official plugin's platform entry: `.env` credentials bridged into `platforms.feishu`, the `FEISHU_HOME_CHANNEL` cron home channel, authorization env names, `send_message` targets and the webhook port. The official plugin's `feishu_doc` / `feishu_drive` tools are not registered.
+
+To sync a newer upstream:
+
+```bash
+python scripts/vendor_feishu.py --sha <40-character hermes-official-plugins commit>
+```
+
+The script fetches that commit's `feishu/` (without upstream tests), replaces `_vendor/feishu/` wholesale and rewrites `VENDORED`. Commit the sync on its own so the upstream diff is reviewable.
 
 ## Configuration
 
@@ -140,11 +154,11 @@ Display switches do not restrict tool permissions or make a model provide reason
 
 Run `hermes gateway restart` after changing card options or host streaming settings. `show_tool_use` and `show_reasoning` are reread at runtime for subsequent rendering; completed historical cards are not proactively refreshed.
 
-Keep using Hermes's built-in Feishu credentials (`FEISHU_APP_ID`, `FEISHU_APP_SECRET`, `FEISHU_DOMAIN`) and connection/group settings under `platforms.feishu.extra`. Do not place them under `card`. This plugin adds no channel permission settings.
+Keep using the official Feishu adapter's credentials (`FEISHU_APP_ID`, `FEISHU_APP_SECRET`, `FEISHU_DOMAIN`) and connection/group settings under `platforms.feishu.extra`. Do not place them under `card`. This plugin adds no channel permission settings.
 
 Legacy card options move from `streaming.*` to `platforms.feishu.extra.card`; the global `streaming.enabled` stays in place. Configuration is not automatically migrated; see the [migration guide](MIGRATION.md).
 
-Approval follow-ups are delivered as final static cards under the Hermes 0.22.0 protocol; clarification can reopen streaming. Clarification uses the built-in text reply flow, and approval buttons retain built-in callbacks.
+Approval follow-ups are delivered as final static cards; clarification can reopen streaming. Multiple-choice clarification uses the official adapter's button cards, and approval buttons retain its card callbacks.
 
 ## Card Preview
 
@@ -169,11 +183,11 @@ hermes plugins disable hermes-lark-streaming
 hermes gateway restart
 ```
 
-Disabling restores built-in Feishu rendering. `python -m hermes_lark_streaming verify` checks local native interfaces and leftover injections without sending messages or changing configuration. The old patch commands `install`, `uninstall` and `restore` have been removed.
+Hermes core no longer bundles Feishu, so disabling the plugin removes the Feishu channel. `python -m hermes_lark_streaming verify` checks local native interfaces and leftover injections without sending messages or changing configuration. The old patch commands `install`, `uninstall` and `restore` have been removed.
 
 ## Development and validation
 
-Install the plugin and a fixed Hermes 0.22.0 checkout in an isolated development environment, then run:
+Install the plugin and a Hermes checkout without bundled Feishu in an isolated development environment, then run:
 
 ```bash
 python -m pip install -e '.[dev]'
@@ -182,9 +196,9 @@ python -m mypy hermes_lark_streaming scripts
 python -m pytest tests -q
 ```
 
-The plugin reuses the built-in Feishu adapter and host message context, including private interfaces. Recheck compatibility after upgrading Hermes.
+The plugin subclasses the bundled official Feishu adapter and reads host message context, including private interfaces. Recheck compatibility after upgrading Hermes.
 
-CI covers Hermes 0.22.0 and 0.22.5 with mocked Feishu APIs and real Hermes registries and stream consumers. Live Feishu messaging requires separate acceptance testing.
+CI covers Hermes `main` and the upstream commit under the internal branch, both after Feishu left core (release tags up to v0.23.5 still bundle it), with mocked Feishu APIs and real Hermes registries and stream consumers. Live Feishu messaging requires separate acceptance testing.
 
 For real outbound checks, set `FEISHU_E2E_APP_ID` and `FEISHU_E2E_APP_SECRET`, then run `python scripts/feishu_smoke.py --chat-id <test-chat-id> --scenario all`. It sends fixed test cards for streaming, sequence recovery, splitting, stopping and static updates; add `--reply-to <message-id>` to check quoted replies. No model or tools run. Inbound permissions, clarification and Cron scheduling still need manual acceptance.
 

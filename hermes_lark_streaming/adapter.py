@@ -1,4 +1,4 @@
-"""继承内置连接与权限，仅替换出站卡片展示."""
+"""继承内置的官方飞书适配器连接与权限，仅替换出站卡片展示."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from typing import Any
 from gateway.config import StreamingConfig
 from gateway.platforms.base import MessageEvent, SendResult
 from gateway.session_context import get_session_env
-from plugins.platforms.feishu import adapter as builtin
 
+from ._vendor.feishu import adapter as builtin
 from .cardkit.builder import build_static_card
 from .config import DEFAULT_DOMAIN, LARK_DOMAIN, Config, hermes_home
 from .controller import StreamCardController

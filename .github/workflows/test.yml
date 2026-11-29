@@ -17,9 +17,12 @@ jobs:
       HERMES_DISABLE_LAZY_INSTALLS: '1'
     strategy:
       matrix:
+        # 插件内置飞书适配器，只测试 core 已移除飞书（cad3ea20）之后的宿主。
+        # 截至 v0.23.5 的发布 tag 仍自带 plugins/platforms/feishu，暂无可用发布版本；
+        # 出现首个不含飞书的 tag 后用它替换 main。
         hermes:
-          - e06df9c2eae6901f4c88f464e0ae6e753c0428b8 # v0.22.0 minimum
-          - bf0203a794a07aac3ff764972ab9087baa4e4f4e # v0.22.5
+          - 8931931c8740d7acf71c207f2803eedd361c23af # upstream main at the internal branch base
+          - main
     steps:
       - uses: actions/checkout@v6
         with:

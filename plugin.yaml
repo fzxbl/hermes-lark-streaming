@@ -2,11 +2,12 @@ name: hermes-lark-streaming
 label: Feishu / Lark Streaming Cards
 version: "0.14.0"
 kind: platform
-requires_hermes: ">=0.22.0"
-description: "In-process CardKit streaming platform for Hermes >= 0.22.0"
+requires_hermes: ">=0.23.4"
+description: "In-process CardKit streaming platform for Hermes >= 0.23.4; ships the official Feishu adapter, do not also install the feishu plugin"
 author: Cheerwhy
 python_dependencies:
-  - "lark-oapi>=1.6.4"
+  - "lark-oapi>=1.7.5,<2"
+  - "qrcode>=7.4.2,<8"
   - "PyYAML>=6.0"
 provides_hooks:
   - on_stream_start

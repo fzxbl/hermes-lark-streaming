@@ -18,14 +18,15 @@
 
 页脚默认单行展示 `status`、`elapsed`、`context`、`model`，原有 `context` 配置可保留。上下文使用原生 Hook 提供的最近一次 `prompt_tokens`（含缓存）和 `context_length`，不跨请求累加。
 
-常规安装与启用步骤见 [README](README.md#安装)。新版保留 `feishu` 平台身份，沿用内置连接与权限实现，无需新建机器人或迁移会话和 Cron 目标。
+常规安装与启用步骤见 [README](README.md#安装)。新版保留 `feishu` 平台身份，沿用内置的官方飞书适配器连接与权限实现，无需新建机器人或迁移会话和 Cron 目标。
 
 ## 回退
 
-停用插件并重启 Gateway 即恢复内置飞书：
+Hermes core 已不自带飞书。回退到官方纯文本飞书渠道时，先停用本插件，再安装官方 `feishu` 插件（两者不能同时启用）：
 
 ```bash
 hermes plugins disable hermes-lark-streaming
+hermes plugins install feishu
 hermes gateway restart
 ```
 
@@ -39,6 +40,6 @@ hermes gateway restart
 - /stop、异常、关闭和连续打断后旧卡不持续加载
 - 审批/澄清后正常续答，图片和文件不丢失
 - Gateway 在线与离线的 Cron 均能发送
-- 停用插件能恢复内置展示，Hermes 核心源码不变
+- 本插件是唯一注册 `feishu` 平台的插件，Hermes 核心源码不变
 
-命令审批后按 Hermes 0.22.0 协议改为终态卡投递，澄清后可以恢复流式。接口检查与模拟 API 测试不能代替真实飞书端验收。
+命令审批后改为终态卡投递，澄清后可以恢复流式。接口检查与模拟 API 测试不能代替真实飞书端验收。

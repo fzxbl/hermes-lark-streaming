@@ -7,19 +7,19 @@
 
 ![Hermes Lark Streaming](assets/cover.jpg)
 
-Hermes 飞书 / Lark CardKit 2.0 流式卡片插件。0.14.0 起通过 Hermes 原生平台接口接入，在 Gateway 进程内运行。
+Hermes 飞书 / Lark CardKit 2.0 流式卡片插件。0.14.0 起通过 Hermes 原生平台接口接入，在 Gateway 进程内运行。Hermes core 已移除飞书，本插件内置官方 `feishu` 插件的适配器源码，自身就是完整的飞书渠道。
 
-- 保留内置飞书的连接、用户权限、配对、群策略、附件、话题和审批
+- 沿用官方飞书适配器的连接、用户权限、配对、群策略、附件、话题和审批
 - AI 回复持续更新到卡片，保留思考、工具状态、图片解析和长内容拆卡
 - 在线与独立 Cron、后台任务结果使用卡片投递
-- 卡片失败时交回内置回复链路
+- 卡片失败时交回官方适配器的回复链路
 - 不修改 Hermes 源码，不使用 AST 注入、monkey-patch 或 sidecar
 
 ## 要求
 
-- Hermes **>= 0.22.0**，已配置内置飞书渠道
+- Hermes **>= 0.23.4**，且 core 已不再自带飞书（`plugins/platforms/feishu`）
 - Python >= 3.11；Hermes 的运行环境由 Hermes 自己管理
-- `lark-oapi >= 1.6.4`、`PyYAML >= 6.0`
+- `lark-oapi >= 1.7.5, < 2`、`qrcode >= 7.4.2, < 8`、`PyYAML >= 6.0`
 - 飞书应用具备消息发送/回复、CardKit 读写和所用媒体权限
 
 旧注入版用户必须先阅读 [升级说明](MIGRATION.md)，用旧版卸载注入后再安装新版。
@@ -34,7 +34,21 @@ hermes gateway restart
 
 本地开发可将仓库符号链接到 `~/.hermes/plugins/hermes-lark-streaming`，再执行上述启用和重启命令。修改源码后重启 Gateway 生效。
 
-插件使用正式平台注册接口替换 `feishu` 的展示适配器。保留现有 `platforms.feishu`、凭据、会话和 Cron 目标，不另建渠道。
+插件使用正式平台注册接口注册 `feishu` 平台。保留现有 `platforms.feishu`、凭据、会话和 Cron 目标，不另建渠道。
+
+### 内置的官方飞书适配器
+
+`hermes_lark_streaming/_vendor/feishu/` 是 [官方 `feishu` 插件](https://github.com/NousResearch/hermes-official-plugins/tree/main/feishu)在固定提交上的原样副本（MIT，来源与提交见其中的 `VENDORED`），不手改其中文件，本地改动只写在插件自己的模块里。本插件是唯一注册 `feishu` 平台的插件：**不要同时安装官方 `feishu` 插件**，两者会争用同一个平台名。
+
+沿用官方插件的平台注册参数，包括 `.env` 凭据到 `platforms.feishu` 的桥接、`FEISHU_HOME_CHANNEL` Cron 主频道、授权环境变量、`send_message` 目标和 webhook 端口；未注册官方插件的 `feishu_doc` / `feishu_drive` 工具。
+
+同步上游新版本：
+
+```bash
+python scripts/vendor_feishu.py --sha <hermes-official-plugins 的 40 位提交号>
+```
+
+脚本取该提交的 `feishu/`（不含上游测试），整目录替换 `_vendor/feishu/` 并更新 `VENDORED`；请把同步单独提交，便于审阅上游 diff。
 
 ## 配置
 
@@ -142,11 +156,11 @@ display:
 
 修改卡片参数或宿主流式设置后执行 `hermes gateway restart`。`show_tool_use`、`show_reasoning` 会在运行中重新读取，作用于后续渲染，不主动刷新已结束的历史卡片。
 
-凭据与渠道设置继续使用 Hermes 内置飞书配置：`FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`FEISHU_DOMAIN`，以及 `platforms.feishu.extra` 下的连接、群策略等选项，不放入 `card`。插件不新增渠道权限配置。
+凭据与渠道设置继续使用官方飞书适配器的配置：`FEISHU_APP_ID`、`FEISHU_APP_SECRET`、`FEISHU_DOMAIN`，以及 `platforms.feishu.extra` 下的连接、群策略等选项，不放入 `card`。插件不新增渠道权限配置。
 
 旧版卡片参数从 `streaming.*` 移至 `platforms.feishu.extra.card`，全局 `streaming.enabled` 保留原位；插件不会自动迁移旧配置，详见 [升级说明](MIGRATION.md)。
 
-命令审批后的答案遵循 Hermes 0.22.0 的协议，一次性发送终态卡；澄清后可恢复流式。澄清选项沿用内置文本回复流程，审批按钮沿用内置卡片回调。
+命令审批后的答案一次性发送终态卡；澄清后可恢复流式。带选项的澄清沿用官方适配器的按钮卡，审批按钮沿用其卡片回调。
 
 ## 卡片展示
 
@@ -171,11 +185,11 @@ hermes plugins disable hermes-lark-streaming
 hermes gateway restart
 ```
 
-停用后恢复内置飞书展示。`python -m hermes_lark_streaming verify` 只读检查宿主接口和遗留注入，不会发消息或改配置。旧 `install`、`uninstall`、`restore` 补丁命令已移除。
+core 已不自带飞书，停用后不再有飞书渠道。`python -m hermes_lark_streaming verify` 只读检查宿主接口和遗留注入，不会发消息或改配置。旧 `install`、`uninstall`、`restore` 补丁命令已移除。
 
 ## 开发与验证
 
-在隔离开发环境安装本插件与固定的 Hermes 0.22.0 源码，然后执行：
+在隔离开发环境安装本插件与不含飞书的 Hermes 源码，然后执行：
 
 ```bash
 python -m pip install -e '.[dev]'
@@ -184,9 +198,9 @@ python -m mypy hermes_lark_streaming scripts
 python -m pytest tests -q
 ```
 
-插件复用内置飞书适配器，并读取宿主的消息上下文；这些依赖包含私有接口，升级 Hermes 后应重新验证兼容性。
+插件继承内置的官方飞书适配器，并读取宿主的消息上下文；这些依赖包含私有接口，升级 Hermes 后应重新验证兼容性。
 
-CI 固定测试 Hermes 0.22.0 和 0.22.5。API 测试使用模拟飞书服务，集成测试使用实际 Hermes 注册器和流式消费者；真实飞书收发需单独验收。
+CI 测试 core 移除飞书后的 Hermes `main` 及内部分支对应的上游提交（截至 v0.23.5 的发布 tag 仍自带飞书）。API 测试使用模拟飞书服务，集成测试使用实际 Hermes 注册器和流式消费者；真实飞书收发需单独验收。
 
 真实出站验收：设置 `FEISHU_E2E_APP_ID`、`FEISHU_E2E_APP_SECRET` 后，执行 `python scripts/feishu_smoke.py --chat-id <测试群ID> --scenario all`。脚本发送固定测试卡片，覆盖流式、序号恢复、拆卡、停止和静态更新；可加 `--reply-to <消息ID>` 验证引用，不调用模型或真实工具。入站权限、澄清和 Cron 调度仍需人工验收。
 

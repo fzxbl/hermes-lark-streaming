@@ -1,4 +1,4 @@
-"""在实际 Hermes 0.22.0 协议上验证，不用自造流式消费者替代宿主."""
+"""在实际 Hermes 协议上验证，不用自造流式消费者替代宿主."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, create_autospec, patch
 
 import pytest
 
-pytest.importorskip("gateway.stream_consumer", reason="Requires a Hermes >= 0.22.0 checkout")
+pytest.importorskip("gateway.stream_consumer", reason="Requires a Hermes >= 0.23.4 checkout")
 
 from gateway.config import Platform, PlatformConfig
 from gateway.platforms.base import MessageEvent, SendResult
@@ -42,11 +42,11 @@ def adapter(tmp_path):
     reset_session_vars()
 
 
-def test_register_uses_real_platform_registry_and_restores_builtin(tmp_path):
+def test_register_uses_real_platform_registry_and_restores_previous(tmp_path):
     from gateway.platform_registry import platform_registry
 
     manifest = parse_manifest_file(ROOT / "plugin.yaml", ROOT, "user", "")
-    assert manifest.requires_hermes == ">=0.22.0"
+    assert manifest.requires_hermes == ">=0.23.4"
     manager = PluginManager()
     ctx = PluginContext(manifest, manager)
     previous = platform_registry.snapshot_registration("feishu", scope=manager.scope_key)
@@ -100,7 +100,7 @@ async def test_real_consumer_failed_card_uses_static_fallback(adapter):
 async def test_quoted_reply_keeps_inbound_identity(adapter):
     event = MessageEvent(
         text="question",
-        source=SessionSource(platform=Platform.FEISHU, chat_id="chat", user_id="u"),
+        source=SessionSource(platform=Platform("feishu"), chat_id="chat", user_id="u"),
         message_id="incoming",
         reply_to_message_id="quoted",
         raw_message={"message": {}},
@@ -247,7 +247,6 @@ def test_directory_loader_registers_and_unloads_without_source_changes(tmp_path)
             "gateway/run.py",
             "gateway/run_turn.py",
             "gateway/stream_consumer.py",
-            "plugins/platforms/feishu/adapter.py",
             "cron/scheduler_delivery.py",
         ]
     ]
@@ -393,14 +392,21 @@ async def test_interim_is_rendered_in_card_without_text_bubble(adapter):
 
 
 @pytest.mark.asyncio
-async def test_native_clarify_text_card_keeps_core_reply_resolution(adapter):
+async def test_clarify_choices_use_inherited_button_card_and_core_resolution(adapter):
+    """有选项的澄清沿用官方适配器的按钮卡，不进入流式卡片；回答仍由 core 解析."""
     from tools.clarify_gateway import _entries, mark_awaiting_text, register, resolve_gateway_clarify
 
     register("clarify", "s", "Which?", ["A", "B"])
+    adapter._client = MagicMock()
     try:
         mark_awaiting_text("clarify")
-        sent = await adapter.send_clarify("chat", "Which?", ["A", "B"], "clarify", "s")
+        with patch.object(
+            builtin.FeishuAdapter, "_send_interactive_card", new=AsyncMock(return_value=SendResult(success=True)),
+        ) as card:
+            sent = await adapter.send_clarify("chat", "Which?", ["A", "B"], "clarify", "s")
         assert sent.success
+        assert "hermes_clarify_action" in json.dumps(card.call_args.args[1])
+        adapter.cards._client.cardkit_create.assert_not_called()
         assert _entries["clarify"].awaiting_text
         assert resolve_gateway_clarify("clarify", "A")
     finally:
@@ -445,7 +451,7 @@ async def test_real_consumers_in_same_chat_keep_separate_contexts(adapter):
     assert not adapter.cards.turns
 
 
-def test_discovery_keeps_user_adapter_after_builtin_lazy_load(tmp_path, monkeypatch):
+def test_discovery_registers_only_this_plugin_for_feishu(tmp_path, monkeypatch):
     from gateway.platform_registry import platform_registry
 
     plugin_dir = tmp_path / "plugins" / "hermes-lark-streaming"
@@ -463,8 +469,8 @@ def test_discovery_keeps_user_adapter_after_builtin_lazy_load(tmp_path, monkeypa
         assert first.adapter_factory.__name__ == "FeishuStreamingAdapter"
         assert platform_registry.get("feishu").adapter_factory is first.adapter_factory
         manager.unload("hermes-lark-streaming")
-        restored = platform_registry.get("feishu")
-        assert restored.adapter_factory.__name__ == "FeishuAdapter"
+        # core 不再自带飞书，卸载后没有可回退的内置注册
+        assert platform_registry.get("feishu") is None
     finally:
         manager.unload()
 

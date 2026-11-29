@@ -1,4 +1,4 @@
-"""Hermes >= 0.22.0 的正式平台注册入口."""
+"""Hermes >= 0.23.4 的正式平台注册入口."""
 
 from __future__ import annotations
 
@@ -21,19 +21,21 @@ def check_host() -> None:
         )
     version = get_version_info().base_version
     match = re.match(r"v?(\d+)\.(\d+)\.(\d+)", version)
-    if match and tuple(map(int, match.groups())) < (0, 22, 0):
-        raise RuntimeError("hermes-lark-streaming requires Hermes >= 0.22.0")
+    if match and tuple(map(int, match.groups())) < (0, 23, 4):
+        raise RuntimeError("hermes-lark-streaming requires Hermes >= 0.23.4")
     required = {
         "on_stream_start", "on_stream_delta", "pre_tool_call", "post_tool_call", "post_api_request", "on_session_end",
     }
     if not required <= plugins.VALID_HOOKS or not hasattr(plugins.PluginContext, "register_platform"):
-        raise RuntimeError("Hermes native platform/stream hooks unavailable; Hermes >= 0.22.0 required")
+        raise RuntimeError("Hermes native platform/stream hooks unavailable; Hermes >= 0.23.4 required")
 
 
 def register(ctx: Any) -> None:
     check_host()
-    from plugins.platforms.feishu import adapter as builtin
-
+    # 官方插件源码原样内置；只借用它的 PlatformEntry 参数，不调用它的 register()，
+    # 本插件是唯一注册 feishu 平台的地方
+    from ._vendor.feishu import adapter as builtin
+    from ._vendor.feishu.register import platform_kwargs
     from .adapter import FeishuStreamingAdapter
     from .hooks import (
         observe_end,
@@ -49,23 +51,20 @@ def register(ctx: Any) -> None:
         settings = builtin.FeishuAdapter._load_settings(config.extra or {})
         return bool(settings.app_id and settings.app_secret)
 
+    # platform_kwargs() 已按宿主 PlatformEntry 实际字段过滤可选项，包括 core 移除飞书后
+    # 改由插件提供的 env→config 桥接、授权 env、send_message 目标、webhook 端口与话题锚点
     ctx.register_platform(
-        name=PLATFORM,
-        label="Feishu / Lark Streaming Cards",
-        adapter_factory=FeishuStreamingAdapter,
-        check_fn=builtin.feishu_deps_present,
-        ensure_deps_fn=builtin.check_feishu_requirements,
-        validate_config=configured,
-        is_connected=configured,
-        required_env=["FEISHU_APP_ID", "FEISHU_APP_SECRET"],
-        allowed_users_env="FEISHU_ALLOWED_USERS",
-        allow_all_env="FEISHU_ALLOW_ALL_USERS",
-        setup_fn=builtin.interactive_setup,
-        apply_yaml_config_fn=builtin._apply_yaml_config,
-        cron_deliver_env_var="FEISHU_HOME_CHANNEL",
-        standalone_sender_fn=standalone_send,
-        max_message_length=8000,
-        emoji="🪽",
+        **{
+            **platform_kwargs(),
+            "name": PLATFORM,
+            "label": "Feishu / Lark Streaming Cards",
+            "adapter_factory": FeishuStreamingAdapter,
+            "validate_config": configured,
+            "is_connected": configured,
+            "standalone_sender_fn": standalone_send,
+            # 上游提示安装官方 feishu 插件，而它与本插件互斥
+            "install_hint": "Feishu: lark-oapi is not installed. Reinstall the hermes-lark-streaming plugin",
+        }
     )
     for name, callback in (
         ("on_stream_start", observe_start),

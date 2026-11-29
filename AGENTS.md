@@ -2,11 +2,11 @@
 
 ## Project
 
-Hermes >= 0.22.0 native Feishu/Lark streaming-card platform plugin. Register a subclass of the built-in FeishuAdapter under the existing `feishu` identity. Keep the renderer compact; no AST, core-source writes, monkey-patching or sidecar.
+Hermes >= 0.23.4 native Feishu/Lark streaming-card platform plugin. Register a subclass of the vendored official FeishuAdapter (`hermes_lark_streaming/_vendor/feishu/`, synced only by `scripts/vendor_feishu.py --sha`, never hand-edited) under the existing `feishu` identity; this plugin is the only `feishu` registration. Keep the renderer compact; no AST, core-source writes, monkey-patching or sidecar.
 
 ## Development
 
-Use an isolated Python environment derived from Hermes's managed Python for local tests. Do not pip-install development dependencies into the user's live managed environment. Install the fixed Hermes 0.22.0 source and this package in the test environment.
+Use an isolated Python environment derived from Hermes's managed Python for local tests. Do not pip-install development dependencies into the user's live managed environment. Install a Hermes source without bundled Feishu and this package in the test environment.
 
 ```bash
 python -m ruff check hermes_lark_streaming tests scripts __init__.py
