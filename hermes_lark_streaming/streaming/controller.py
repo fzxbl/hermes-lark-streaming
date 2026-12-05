@@ -441,13 +441,22 @@ class StreamingController:
         assert self._client is not None
         assert session.card_id is not None
         _logger.info(
-            "CardKit batch update: msg=%s card=%s seq=%d actions=%d split=%d elements=%d",
+            "CardKit batch update: msg=%s card=%s seq=%d actions=%d split=%d elements=%d acts=%s",
             session.message_id[:12],
             session.card_id[:12],
             session.sequence + 1,
             len(actions),
             session.split_index,
             session.element_count,
+            [
+                (
+                    a.get("action"),
+                    a.get("params", {}).get("type"),
+                    a.get("params", {}).get("target_element_id"),
+                    [e.get("element_id") for e in a.get("params", {}).get("elements", [])],
+                )
+                for a in actions
+            ],
         )
         pre_flush_reasoning_elapsed = {
             seg.el_id: seg.elapsed_ms for seg in segments if seg.type == SegmentType.REASONING
