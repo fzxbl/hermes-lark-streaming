@@ -197,6 +197,9 @@ class StreamingController:
         updated_tool_segs: list[Segment] = []
         new_el_total = 0  # 同一 flush 内新 segment 估计 + dirty segment 增量的累计
         moved_ids: set[str] = set()  # 本轮已就地发出的旧元素删除，避免重复删
+        # 本轮新建面板 action 的下标：同批再往里塞子元素要并进这条 action 的 elements，
+        # 不能另发 append —— 目标元素同批创建时 append 会被落到卡片根上（工具面板外泄）
+        panel_action_idx: int | None = None
 
         for i, seg in enumerate(segments):
             if i < session.split_index:
@@ -254,6 +257,7 @@ class StreamingController:
                     if not split_ok:
                         return
                     actions = []
+                    panel_action_idx = None
                     new_el_ids = set()
                     new_el_estimates = {}
                     updated_tool_segs = []
@@ -265,9 +269,22 @@ class StreamingController:
                 new_el_estimates[seg.el_id] = estimated
                 new_el_total += estimated
                 if seg.type in (SegmentType.REASONING, SegmentType.TOOL) or seg.in_panel:
-                    if not (session.process_panel_created or session.process_panel_pending):
-                        new_el_total += PROCESS_PANEL_OVERHEAD
-                    actions.append(self._process_add_action(session, seg, all_steps))
+                    if panel_action_idx is not None:
+                        # 面板在本批里刚建立：直接并进它的 children，避免 append 到同批新元素
+                        actions[panel_action_idx]["params"]["elements"][0]["elements"].append(
+                            segment_element(
+                                seg,
+                                all_steps,
+                                text_size=self._cfg.body_text_size,
+                                panel_expanded=self._cfg.panel_expanded,
+                            )
+                        )
+                    else:
+                        if not (session.process_panel_created or session.process_panel_pending):
+                            new_el_total += PROCESS_PANEL_OVERHEAD
+                        actions.append(self._process_add_action(session, seg, all_steps))
+                        if session.process_panel_pending:
+                            panel_action_idx = len(actions) - 1
                 else:
                     actions.append(
                         build_add_segment_action(
@@ -295,6 +312,7 @@ class StreamingController:
                     if not split_ok:
                         return
                     actions = []
+                    panel_action_idx = None
                     new_el_ids = set()
                     new_el_estimates = {}
                     updated_tool_segs = []
@@ -329,6 +347,7 @@ class StreamingController:
                     return
                 if rollover == "split":
                     actions = []
+                    panel_action_idx = None
                     new_el_ids = set()
                     new_el_estimates = {}
                     updated_tool_segs = []

@@ -225,11 +225,14 @@ async def test_successful_tool_result_is_hidden_but_error_is_short(tmp_path):
     await controller.frame("t", "chat", "", reply_to="in", source_id="in")
     await controller.observe("in", "tool_start", {"tool_name": "terminal", "tool_call_id": "ok"})
     await controller.observe(
-        "in", "tool_end", {"tool_name": "terminal", "tool_call_id": "ok", "result": "long result" * 1000},
+        "in",
+        "tool_end",
+        {"tool_name": "terminal", "tool_call_id": "ok", "result": "long result" * 1000},
     )
     await controller.observe("in", "tool_start", {"tool_name": "terminal", "tool_call_id": "fail"})
     await controller.observe(
-        "in", "tool_end",
+        "in",
+        "tool_end",
         {"tool_name": "terminal", "tool_call_id": "fail", "is_error": True, "error_message": "error line\n" * 100},
     )
     steps = controller.turns["t"].session.tool_use.build_display_steps()
@@ -299,12 +302,15 @@ async def test_updates_during_stream_request_remain_dirty(controller, kind):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("method,args", [
-    ("cardkit_stream_element", ("card", "answer", "text")),
-    ("cardkit_batch_update", ("card", [{"type": "add_elements"}])),
-    ("cardkit_update", ("card", {"schema": "2.0"})),
-    ("cardkit_close_streaming", ("card",)),
-])
+@pytest.mark.parametrize(
+    "method,args",
+    [
+        ("cardkit_stream_element", ("card", "answer", "text")),
+        ("cardkit_batch_update", ("card", [{"type": "add_elements"}])),
+        ("cardkit_update", ("card", {"schema": "2.0"})),
+        ("cardkit_close_streaming", ("card",)),
+    ],
+)
 async def test_sequence_recovery_preserves_operation_and_next_sequence(controller, method, args):
     from hermes_lark_streaming.streaming.session import CardSession
 
@@ -337,6 +343,7 @@ async def test_sequence_recovery_is_bounded_and_only_handles_conflicts(controlle
 
 
 # ---- 工具结果截断预览入卡 ----
+
 
 async def _run_tool(controller, result, call_id="c1", name="terminal"):
     await controller.frame("t", "chat", "", reply_to="in", source_id="in")
@@ -382,7 +389,8 @@ async def test_tool_result_dict_payload_is_supported(controller):
 @pytest.mark.asyncio
 async def test_tool_result_secrets_are_redacted(controller):
     steps = await _run_tool(
-        controller, '{"api_key": "sk-abcdef1234567890abcdef", "token=ghp_abcdefghijklmnopqrstuvwxyz0123456789": 1}',
+        controller,
+        '{"api_key": "sk-abcdef1234567890abcdef", "token=ghp_abcdefghijklmnopqrstuvwxyz0123456789": 1}',
     )
     content = steps[0]["result_block"]["content"]
     assert "sk-abcdef1234567890abcdef" not in content
@@ -398,6 +406,7 @@ async def test_empty_tool_result_shows_no_block(controller):
 
 
 # ---- 工具 Input 块 ----
+
 
 async def _start_tool(controller, args, call_id="a"):
     await controller.frame("t", "chat", "", reply_to="in", source_id="in")
@@ -493,8 +502,16 @@ def test_preview_of_huge_payload_is_fast_and_bounded():
 async def test_error_text_uses_card_redaction(controller):
     await controller.frame("t", "chat", "", reply_to="in", source_id="in")
     await controller.observe("in", "tool_start", {"tool_name": "terminal", "tool_call_id": "e"})
-    await controller.observe("in", "tool_end", {"tool_name": "terminal", "tool_call_id": "e", "is_error": True,
-                                                "result": "curl https://x.io/a?token=abcd1234efgh5678ijkl failed"})
+    await controller.observe(
+        "in",
+        "tool_end",
+        {
+            "tool_name": "terminal",
+            "tool_call_id": "e",
+            "is_error": True,
+            "result": "curl https://x.io/a?token=abcd1234efgh5678ijkl failed",
+        },
+    )
     step = controller.turns["t"].session.tool_use.build_display_steps()[0]
     assert "abcd1234efgh5678ijkl" not in step["error"]
     await controller.close()
@@ -502,7 +519,6 @@ async def test_error_text_uses_card_redaction(controller):
 
 def test_preview_keeps_combined_short_flags():
     assert _payload_preview("mkdir -pv /tmp/x && cp -pr a b", 500) == "mkdir -pv /tmp/x && cp -pr a b"
-
 
 
 async def _three_tool_segments(tmp_path):
@@ -574,10 +590,17 @@ async def test_streaming_panels_sent_collapsed(tmp_path):
     await controller.observe("in", "reasoning", {"kind": "reasoning", "delta": "think", "iteration": 1})
     await controller.observe("in", "tool_start", {"tool_name": "terminal", "tool_call_id": "1"})
     await session.flush.flush_now(lambda: controller._do_flush(session))
-    added = [a["params"]["elements"][0] for call in client.cardkit_batch_update.call_args_list
-             for a in call.args[1] if a.get("action") == "add_elements"]
-    panels = [e for e in added if e.get("tag") == "collapsible_panel"]
-    assert len(panels) == 2 and all(p["expanded"] is False for p in panels)
+    added = [
+        el
+        for call in client.cardkit_batch_update.call_args_list
+        for a in call.args[1]
+        if a.get("action") == "add_elements"
+        for el in a["params"]["elements"]
+    ]
+    outer = [e for e in added if e.get("tag") == "collapsible_panel"]
+    inner = [c for e in outer for c in e.get("elements", []) if c.get("tag") == "collapsible_panel"]
+    assert len(outer) == 1 and len(inner) == 2  # 外层 + 思考/工具各一层
+    assert all(p["expanded"] is False for p in outer + inner)
     await controller.close()
 
 
@@ -612,13 +635,12 @@ async def test_stream_process_segments_go_into_outer_panel(tmp_path):
     await controller.observe("in", "tool_start", {"tool_name": "terminal", "tool_call_id": "1"})
     await _flush(controller)
     adds = [a for a in _batch_actions(client) if a["action"] == "add_elements"]
-    first = adds[0]["params"]
-    panel = first["elements"][0]
+    # 外层新建与后续过程段同批：子元素并进建面板这条 action，不再单发 append
+    assert len(adds) == 1
+    panel = adds[0]["params"]["elements"][0]
     assert panel["element_id"] == PROCESS_PANEL_ELEMENT_ID and panel["expanded"] is False
-    assert panel["elements"][0]["element_id"].startswith("reasoning")
-    assert adds[1]["params"]["type"] == "append"
-    assert adds[1]["params"]["target_element_id"] == PROCESS_PANEL_ELEMENT_ID
-    assert len(adds) == 2  # 思考、工具都没有作为顶层元素插入
+    assert [c.get("element_id") for c in panel["elements"]][:1] == ["reasoning_0_panel"]
+    assert panel["elements"][1].get("element_id") == "tools_1"
     await controller.close()
 
 
@@ -634,8 +656,11 @@ async def test_stream_panel_inserted_before_existing_answer(tmp_path):
     actions = _batch_actions(client)
     # 过渡正文被删掉重建为面板子元素：面板本身落在加载占位前（此时正文已不在卡片正文里）
     assert [a["params"]["element_ids"] for a in actions if a["action"] == "delete_elements"] == [[answer_id]]
-    panel_add = next(a for a in actions if a["action"] == "add_elements"
-                     and a["params"]["elements"][0].get("element_id") == PROCESS_PANEL_ELEMENT_ID)
+    panel_add = next(
+        a
+        for a in actions
+        if a["action"] == "add_elements" and a["params"]["elements"][0].get("element_id") == PROCESS_PANEL_ELEMENT_ID
+    )
     assert panel_add["params"]["type"] == "insert_before"
     assert panel_add["params"]["target_element_id"] == LOADING_ELEMENT_ID
     assert panel_add["params"]["elements"][0]["elements"][0]["element_id"] == f"{answer_id}_p"
@@ -661,8 +686,11 @@ async def test_stream_panel_title_updates_when_tools_added(tmp_path):
     await controller.observe("in", "reasoning", {"kind": "reasoning", "delta": "think", "iteration": 2})
     await controller.observe("in", "tool_start", {"tool_name": "terminal", "tool_call_id": "2"})
     await _flush(controller)
-    title_updates = [a for a in _batch_actions(client) if a["action"] == "partial_update_element"
-                     and a["params"]["element_id"] == PROCESS_PANEL_ELEMENT_ID]
+    title_updates = [
+        a
+        for a in _batch_actions(client)
+        if a["action"] == "partial_update_element" and a["params"]["element_id"] == PROCESS_PANEL_ELEMENT_ID
+    ]
     assert title_updates
     last = title_updates[-1]["params"]["partial_element"]["header"]["title"]["content"]
     assert "🔧 2" in last and "💭 1" in last
@@ -731,10 +759,16 @@ async def test_stream_missing_outer_panel_is_rebuilt(tmp_path):
 
 # ---- 生成中外层面板标题要有跳动的耗时 ----
 def _last_panel_title(client):
-    updates = [a for a in _batch_actions(client)
-               if a["action"] == "partial_update_element" and a["params"]["element_id"] == PROCESS_PANEL_ELEMENT_ID]
-    adds = [a["params"]["elements"][0] for a in _batch_actions(client) if a["action"] == "add_elements"
-            and a["params"]["elements"][0].get("element_id") == PROCESS_PANEL_ELEMENT_ID]
+    updates = [
+        a
+        for a in _batch_actions(client)
+        if a["action"] == "partial_update_element" and a["params"]["element_id"] == PROCESS_PANEL_ELEMENT_ID
+    ]
+    adds = [
+        a["params"]["elements"][0]
+        for a in _batch_actions(client)
+        if a["action"] == "add_elements" and a["params"]["elements"][0].get("element_id") == PROCESS_PANEL_ELEMENT_ID
+    ]
     if updates:
         return updates[-1]["params"]["partial_element"]["header"]["title"]["content"]
     return adds[-1]["header"]["title"]["content"]

@@ -242,3 +242,29 @@ async def test_complete_panel_title_counts_promoted_text_as_thought() -> None:
     panel = next(e for e in card["body"]["elements"] if e.get("tag") == "collapsible_panel")
     title = panel["header"]["title"]["content"]
     assert "💭 2" in title and "🔧 2" in title
+
+
+@pytest.mark.asyncio
+async def test_new_panel_absorbs_same_batch_children() -> None:
+    """面板与本批其它过程段同批创建时，子元素要并进创建 action，不能另发 append.
+
+    Feishu 对同批新建的元素做 append 会落到卡片根上，工具面板就漏在面板外了。
+    """
+    ctrl, actions = _setup()
+    session = _session()
+
+    session.segment_state.on_answer_delta("过渡文字")
+    await ctrl._do_flush(session)
+
+    actions.clear()
+    session.tool_use.record_start("terminal", "ls")
+    session.segment_state.on_tool_event(1)
+    await ctrl._do_flush(session)
+
+    adds = [(a, p) for a, p in actions if a == "add_elements"]
+    assert len(adds) == 1  # 只有建面板这一条 add
+    panel = adds[0][1]["elements"][0]
+    assert [c["tag"] for c in panel["elements"]] == ["markdown", "collapsible_panel"]
+    assert panel["elements"][1]["element_id"] == "tools_1"
+    assert not [p for a, p in actions if a == "add_elements" and "target_element_id" in p
+                and p["target_element_id"] == "process_panel"]
