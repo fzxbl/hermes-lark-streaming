@@ -52,8 +52,7 @@ def estimate_tool_elements(start: int, end: int, all_steps: list[ToolDisplayStep
         count += 3  # title: div + standard_icon + lark_md
         if step.get("detail") and not step.get("input_block"):
             count += 2  # detail: div + plain_text
-        if (step.get("input_block") or step.get("result_block") or step.get("error_block")
-                or step.get("blocks_omitted")):
+        if step.get("input_block") or step.get("result_block") or step.get("error_block") or step.get("blocks_omitted"):
             count += 2  # output: div + lark_md（Input 与 Result/Error 共用该 div）
     return count
 
@@ -77,7 +76,10 @@ def find_tool_split_offset(
 
 
 def build_add_segment_action(
-    seg: Segment, all_steps: list[ToolDisplayStep], *, text_size: str = "normal_v2",
+    seg: Segment,
+    all_steps: list[ToolDisplayStep],
+    *,
+    text_size: str = "normal_v2",
     panel_expanded: bool = False,
     into_panel: str | None = None,
 ) -> dict[str, Any]:
@@ -96,7 +98,11 @@ def build_add_segment_action(
 
 
 def segment_element(
-    seg: Segment, all_steps: list[ToolDisplayStep], *, text_size: str = "normal_v2", panel_expanded: bool = False,
+    seg: Segment,
+    all_steps: list[ToolDisplayStep],
+    *,
+    text_size: str = "normal_v2",
+    panel_expanded: bool = False,
 ) -> dict[str, Any]:
     """单个 segment 对应的卡片元素."""
     if seg.type == SegmentType.REASONING:

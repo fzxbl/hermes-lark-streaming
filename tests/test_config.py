@@ -165,17 +165,21 @@ class TestShowReasoning:
     # Hermes 0.23 起 display.*.show_reasoning 会让核心关闭流式并把思考拼进正文，
     # 卡片级开关 platforms.feishu.extra.card.show_reasoning 只控制卡片内思考面板，优先级最高。
     def test_card_level_overrides_display_false(self) -> None:
-        cfg = self._make_reasoning_config({
-            "platforms": {"feishu": {"extra": {"card": {"show_reasoning": True}}}},
-            "display": {"platforms": {"feishu": {"show_reasoning": False}}},
-        })
+        cfg = self._make_reasoning_config(
+            {
+                "platforms": {"feishu": {"extra": {"card": {"show_reasoning": True}}}},
+                "display": {"platforms": {"feishu": {"show_reasoning": False}}},
+            }
+        )
         assert cfg.show_reasoning is True
 
     def test_card_level_false_overrides_display_true(self) -> None:
-        cfg = self._make_reasoning_config({
-            "platforms": {"feishu": {"extra": {"card": {"show_reasoning": False}}}},
-            "display": {"show_reasoning": True},
-        })
+        cfg = self._make_reasoning_config(
+            {
+                "platforms": {"feishu": {"extra": {"card": {"show_reasoning": False}}}},
+                "display": {"show_reasoning": True},
+            }
+        )
         assert cfg.show_reasoning is False
 
     def test_card_level_from_adapter_extra_when_not_on_disk(self) -> None:
@@ -200,12 +204,14 @@ class TestShowReasoning:
         assert cfg.show_reasoning is False
 
     def test_platform_takes_priority_over_global(self) -> None:
-        cfg = self._make_reasoning_config({
-            "display": {
-                "platforms": {"feishu": {"show_reasoning": False}},
-                "show_reasoning": True,
+        cfg = self._make_reasoning_config(
+            {
+                "display": {
+                    "platforms": {"feishu": {"show_reasoning": False}},
+                    "show_reasoning": True,
+                }
             }
-        })
+        )
         assert cfg.show_reasoning is False
 
     def test_no_display_section(self) -> None:
@@ -253,12 +259,14 @@ class TestShowToolUse:
         assert cfg.show_tool_use is True
 
     def test_platform_takes_priority_over_global(self) -> None:
-        cfg = self._make_config({
-            "display": {
-                "platforms": {"feishu": {"show_tool_use": False}},
-                "show_tool_use": True,
+        cfg = self._make_config(
+            {
+                "display": {
+                    "platforms": {"feishu": {"show_tool_use": False}},
+                    "show_tool_use": True,
+                }
             }
-        })
+        )
         assert cfg.show_tool_use is False
 
 

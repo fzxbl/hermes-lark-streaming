@@ -177,8 +177,10 @@ class StreamCardController(StreamingController):
 
     def _replace_text(self, turn: Turn, text: str) -> None:
         session = turn.session
+        # 已经出现过工具调用：这段正文还不知道是不是最终回答，先当过程内容
+        provisional = any(s.type == SegmentType.TOOL for s in session.active_segments())
         if text.startswith(turn.text):
-            session.segment_state.on_answer_delta(text[len(turn.text) :])
+            session.segment_state.on_answer_delta(text[len(turn.text) :], provisional=provisional)
         else:
             # 改写已存在的元素；删除本地对象会让远端旧元素残留并重复展示。
             # 已挪进过程面板的过渡正文不动，只清当前正文段
@@ -187,7 +189,7 @@ class StreamCardController(StreamingController):
                     seg.text = ""
                     seg.dirty = True
             if text:
-                session.segment_state.on_answer_delta(text)
+                session.segment_state.on_answer_delta(text, provisional=provisional)
         turn.text = text
 
     async def _finish_locked(self, key: str, turn: Turn, *, aborted: bool = False, failed: bool = False) -> bool:

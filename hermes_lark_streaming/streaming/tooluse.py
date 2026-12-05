@@ -69,9 +69,7 @@ _AUTH_HEADER_RE = re.compile(
     r"(Authorization\s*:\s*(?:Bearer|Basic|Token)\s+)([^\'\"\s]+)",
     re.IGNORECASE,
 )
-_SECRET_FLAG_RE = re.compile(
-    r'(^|[\s"\'`])(--?[A-Za-z0-9][A-Za-z0-9-]*)(=|\s+)("(?:[^"]*)"|\'(?:[^\']*)\'|[^\s"\'`]+)'
-)
+_SECRET_FLAG_RE = re.compile(r'(^|[\s"\'`])(--?[A-Za-z0-9][A-Za-z0-9-]*)(=|\s+)("(?:[^"]*)"|\'(?:[^\']*)\'|[^\s"\'`]+)')
 
 
 def redact_inline_secrets(value: str) -> str:
@@ -300,7 +298,10 @@ class ToolUseTracker:
         desc = _resolve_tool_descriptor(name)
         sanitizer = desc.get("sanitizer") if desc else None
         step = ToolStep(
-            name=name, status=ToolStatus.RUNNING, detail=detail, started_at=time.time(),
+            name=name,
+            status=ToolStatus.RUNNING,
+            detail=detail,
+            started_at=time.time(),
             input_block=_build_display_block(input_text, "json", sanitizer=sanitizer) if input_text else None,
         )
         self._session.steps.append(step)
@@ -312,7 +313,7 @@ class ToolUseTracker:
             return
         desc = _resolve_tool_descriptor(name)
         sanitizer = desc.get("sanitizer") if desc else None
-        for step in ([target] if target is not None else reversed(self._session.steps)):
+        for step in [target] if target is not None else reversed(self._session.steps):
             if step.name == name and step.status == ToolStatus.RUNNING:
                 step.status = ToolStatus.ERROR if error else ToolStatus.SUCCESS
                 step.error = error

@@ -114,12 +114,7 @@ class FeishuClient:
     def __init__(self, config: FeishuClientConfig) -> None:
         self.config = config
         domain = config.base_url.strip().rstrip("/").removesuffix(_OPEN_APIS_SUFFIX) or DEFAULT_DOMAIN
-        builder = (
-            lark.Client.builder()
-            .app_id(config.app_id)
-            .app_secret(config.app_secret)
-            .domain(domain)
-        )
+        builder = lark.Client.builder().app_id(config.app_id).app_secret(config.app_secret).domain(domain)
         self._client = builder.build()
 
     @staticmethod
@@ -166,8 +161,10 @@ class FeishuClient:
     async def update_card_message(self, message_id: str, card: dict[str, Any]) -> None:
         """通过卡片专用 PATCH 接口更新消息，不能使用文本消息的 PUT 接口."""
         request = (
-            PatchMessageRequest.builder().message_id(message_id)
-            .request_body(PatchMessageRequestBody.builder().content(self._dumps(card)).build()).build()
+            PatchMessageRequest.builder()
+            .message_id(message_id)
+            .request_body(PatchMessageRequestBody.builder().content(self._dumps(card)).build())
+            .build()
         )
         await self._checked_call("update_card_message", lambda: self._client.im.v1.message.apatch(request))
 
@@ -310,8 +307,10 @@ class FeishuClient:
     ) -> None:
         """局部更新 CardKit 卡片（增删改组件）."""
         body_builder = (
-            BatchUpdateCardRequestBody.builder().sequence(sequence)
-            .uuid(request_id or uuid.uuid4().hex).actions(self._dumps(actions))
+            BatchUpdateCardRequestBody.builder()
+            .sequence(sequence)
+            .uuid(request_id or uuid.uuid4().hex)
+            .actions(self._dumps(actions))
         )
         request = BatchUpdateCardRequest.builder().card_id(card_id).request_body(body_builder.build()).build()
         await self._checked_call(
@@ -320,7 +319,11 @@ class FeishuClient:
         )
 
     async def cardkit_close_streaming(
-        self, card_id: str, sequence: int = 0, *, request_id: str | None = None,
+        self,
+        card_id: str,
+        sequence: int = 0,
+        *,
+        request_id: str | None = None,
     ) -> None:
         """关闭 CardKit 卡片的流式模式."""
         body_builder = SettingsCardRequestBody.builder().settings(self._dumps({"streaming_mode": False}))

@@ -421,25 +421,31 @@ def _split_process_and_final(
 ) -> tuple[list[Segment], list[Segment]]:
     """拆成（过程段, 最终回答段）.
 
-    过程段 = 思考、工具，以及流式期间已被工具事件判定为过渡的正文（``in_panel``）。
-    最终回答 = 没被判定为过渡的正文段，流式期间就一直平铺在正文里，
-    所以完成时不会出现内容从正文被“吸”进面板的跳动。
-    流式期间尚未打标的老卡片（``in_panel`` 全为 False）退回按工具位置切分：
-    最后一个**会渲染**的工具段之后的正文才算最终回答。
-    被隐藏（show_tool_use=False）或步骤为空的工具段不作分界。
+    最终回答 = 末尾连续的那串正文段：工具之后的正文在流式阶段先按过程收进面板
+    （还不知道后面有没有工具），完成时只有真正收尾的正文提回卡片正文。
+    边界计算跳过末尾的思考段和不可见的（隐藏或空步骤）工具段——它们晚到不代表
+    正文变成了过程；前面的正文只要被真实工具打断就算过程。
     """
-    if any(seg.type == SegmentType.ANSWER and seg.in_panel for seg in segments):
-        process = [s for s in segments if s.type != SegmentType.ANSWER or s.in_panel]
-        final = [s for s in segments if s.type == SegmentType.ANSWER and not s.in_panel]
-        return process, final
+    if not show_tool_use:
+        # 工具面板不渲染：正文全部平铺，过程只留思考
+        return [s for s in segments if s.type != SegmentType.ANSWER], [
+            s for s in segments if s.type == SegmentType.ANSWER
+        ]
 
-    last_tool = -1
-    for i, seg in enumerate(segments):
-        if seg.type == SegmentType.TOOL and show_tool_use and _tool_steps(seg, all_tool_steps):
-            last_tool = i
-    process = [s for i, s in enumerate(segments) if s.type != SegmentType.ANSWER or i < last_tool]
-    final = [s for i, s in enumerate(segments) if s.type == SegmentType.ANSWER and i > last_tool]
-    return process, final
+    end = len(segments)
+    while end > 0:
+        seg = segments[end - 1]
+        if seg.type == SegmentType.ANSWER:
+            break
+        if seg.type == SegmentType.REASONING or (seg.type == SegmentType.TOOL and not _tool_steps(seg, all_tool_steps)):
+            end -= 1
+            continue
+        break
+
+    start = end
+    while start > 0 and segments[start - 1].type == SegmentType.ANSWER:
+        start -= 1
+    return segments[:start] + segments[end:], segments[start:end]
 
 
 def _answer_elements(text: str, body_text_size: str) -> list[dict]:

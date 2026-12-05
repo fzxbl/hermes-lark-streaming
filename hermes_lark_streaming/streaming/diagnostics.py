@@ -33,8 +33,7 @@ def summarize_actions(actions: list[dict[str, Any]]) -> str:
                 add_ids.extend(
                     element_id
                     for element in elements
-                    if isinstance(element, dict)
-                    and isinstance(element_id := element.get("element_id"), str)
+                    if isinstance(element, dict) and isinstance(element_id := element.get("element_id"), str)
                 )
         elif action_name == "partial_update_element":
             element_id = params.get("element_id")

@@ -225,6 +225,7 @@ def test_mark_tool_segments_dirty_only_touches_tool_segments():
 
 # ---- 同一次模型调用里晚到的思考尾巴被拆成新段，把正文夹进折叠面板 ----
 
+
 def test_late_reasoning_tail_same_iteration_rejoins_first_segment():
     from hermes_lark_streaming.streaming.segments import SegmentState, SegmentType
 

@@ -266,5 +266,47 @@ async def test_new_panel_absorbs_same_batch_children() -> None:
     panel = adds[0][1]["elements"][0]
     assert [c["tag"] for c in panel["elements"]] == ["markdown", "collapsible_panel"]
     assert panel["elements"][1]["element_id"] == "tools_1"
-    assert not [p for a, p in actions if a == "add_elements" and "target_element_id" in p
-                and p["target_element_id"] == "process_panel"]
+    assert not [
+        p
+        for a, p in actions
+        if a == "add_elements" and "target_element_id" in p and p["target_element_id"] == "process_panel"
+    ]
+
+
+@pytest.mark.asyncio
+async def test_text_after_tool_goes_straight_into_panel() -> None:
+    """工具之后的正文直接进面板，不再先落正文等下一轮搬."""
+    ctrl, actions = _setup()
+    session = _session()
+
+    session.tool_use.record_start("terminal", "ls")
+    session.segment_state.on_tool_event(1)
+    await ctrl._do_flush(session)
+
+    actions.clear()
+    session.segment_state.on_answer_delta("工具之后的叙述", provisional=True)
+    await ctrl._do_flush(session)
+
+    adds = [(a, p) for a, p in actions if a == "add_elements"]
+    assert len(adds) == 1 and adds[0][1]["target_element_id"] == "process_panel"
+
+
+@pytest.mark.asyncio
+async def test_completion_hoists_only_trailing_answer() -> None:
+    session = _session()
+    session.segment_state.on_answer_delta("过渡")
+    session.tool_use.record_start("terminal", "ls")
+    session.tool_use.record_end("terminal", output="ok")
+    session.segment_state.on_tool_event(1)
+    session.segment_state.on_answer_delta("最终回答", provisional=True)
+
+    card = build_complete_card(
+        segments=session.active_segments(),
+        all_tool_steps=session.tool_use.build_display_steps(),
+        show_tool_use=True,
+    )
+    body = card["body"]["elements"]
+    panel = next(e for e in body if e.get("tag") == "collapsible_panel")
+    assert "过渡" in str(panel)
+    outside = [e.get("content") for e in body if e.get("tag") == "markdown"]
+    assert outside[0] == "最终回答" and "过渡" not in outside

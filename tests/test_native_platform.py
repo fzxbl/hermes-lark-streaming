@@ -138,26 +138,43 @@ async def test_context_uses_real_host_hook_and_latest_prompt_including_cache(ada
     cards = adapter.cards
     await cards.frame("t", "chat", "answer", reply_to=None, source_id="in")
     agent = SimpleNamespace(
-        session_id="s", platform="feishu", model="test-model", provider="openai",
-        base_url="", api_mode="chat_completions", context_compressor=SimpleNamespace(context_length=80000),
+        session_id="s",
+        platform="feishu",
+        model="test-model",
+        provider="openai",
+        base_url="",
+        api_mode="chat_completions",
+        context_compressor=SimpleNamespace(context_length=80000),
         _api_response_payload_for_hook=lambda *a, **kw: {},
     )
     usage_summary = ApiRequestHooksMixin._usage_summary_for_api_request_hook
     agent._usage_summary_for_api_request_hook = lambda response: usage_summary(agent, response)
     events = []
     for index, (uncached, cached) in enumerate([(1000, 9000), (2000, 18000)]):
-        response = SimpleNamespace(model="test-model", usage={
-            "prompt_tokens": uncached + cached, "completion_tokens": 50,
-            "prompt_tokens_details": {"cached_tokens": cached},
-        })
+        response = SimpleNamespace(
+            model="test-model",
+            usage={
+                "prompt_tokens": uncached + cached,
+                "completion_tokens": 50,
+                "prompt_tokens_details": {"cached_tokens": cached},
+            },
+        )
         with (
             patch("hermes_cli.lifecycle.has_hook", return_value=True),
             patch("hermes_cli.lifecycle.invoke_hook") as invoke,
         ):
             _fire_post_api_request_hook(
-                agent, response, SimpleNamespace(content="answer"), "stop", api_messages=[],
-                api_call_count=index + 1, api_duration=1, api_start_time=1,
-                api_request_id=f"request-{index}", effective_task_id="task", turn_id="agent",
+                agent,
+                response,
+                SimpleNamespace(content="answer"),
+                "stop",
+                api_messages=[],
+                api_call_count=index + 1,
+                api_duration=1,
+                api_start_time=1,
+                api_request_id=f"request-{index}",
+                effective_task_id="task",
+                turn_id="agent",
             )
             assert invoke.call_args.args == ("post_api_request",)
             event = invoke.call_args.kwargs
@@ -177,12 +194,21 @@ async def test_context_uses_real_host_hook_and_latest_prompt_including_cache(ada
 async def test_context_does_not_reuse_missing_values_from_previous_request(adapter, usage, limit):
     cards = adapter.cards
     await cards.frame("t", "chat", "", reply_to=None, source_id="in")
-    for index, (current_usage, current_limit) in enumerate([
-        ({"prompt_tokens": 20000}, 80000), (usage, limit),
-    ]):
-        await cards.observe("in", "usage", {
-            "api_request_id": str(index), "usage": current_usage, "context_length": current_limit,
-        })
+    for index, (current_usage, current_limit) in enumerate(
+        [
+            ({"prompt_tokens": 20000}, 80000),
+            (usage, limit),
+        ]
+    ):
+        await cards.observe(
+            "in",
+            "usage",
+            {
+                "api_request_id": str(index),
+                "usage": current_usage,
+                "context_length": current_limit,
+            },
+        )
     await cards.frame("t", "chat", "answer", reply_to=None, source_id="in", finalize=True)
     assert "25%" not in str(cards._client.cardkit_update.call_args)
 
@@ -278,16 +304,28 @@ async def test_real_interaction_boundary_keeps_followup(adapter, reopen):
     task = asyncio.create_task(consumer.run())
     consumer.on_delta("before")
     await asyncio.sleep(0.02)
-    await adapter.cards.observe("in", "tool_start", {
-        "tool_name": "clarify", "tool_call_id": "clarify-call", "turn_id": "agent-turn",
-    })
+    await adapter.cards.observe(
+        "in",
+        "tool_start",
+        {
+            "tool_name": "clarify",
+            "tool_call_id": "clarify-call",
+            "turn_id": "agent-turn",
+        },
+    )
     future, _ = consumer.close_for_approval_prompt(reason="Clarify" if reopen else "Approval", reopen=reopen)
     assert await asyncio.wait_for(future, 2)
     assert "Running" in str(adapter.cards._client.cardkit_update.call_args)
-    await adapter.cards.observe("in", "tool_end", {
-        "tool_name": "clarify", "tool_call_id": "clarify-call", "turn_id": "agent-turn",
-        "duration_ms": 1000,
-    })
+    await adapter.cards.observe(
+        "in",
+        "tool_end",
+        {
+            "tool_name": "clarify",
+            "tool_call_id": "clarify-call",
+            "turn_id": "agent-turn",
+            "duration_ms": 1000,
+        },
+    )
     assert "Succeeded" in str(adapter.cards._client.cardkit_update.call_args)
     assert "Running" not in str(adapter.cards._client.cardkit_update.call_args)
     assert adapter.cards._client.cardkit_close_streaming.await_count == 1
@@ -345,15 +383,26 @@ async def test_clarify_placeholder_tracks_result(adapter, monkeypatch, language,
     placeholder = t("gateway.clarify.native_stream_placeholder")
     await cards.frame("old", "chat", placeholder, reply_to=None, source_id="in", finalize=True)
     assert placeholder in str(cards._client.cardkit_update.call_args)
-    result = json.dumps({
-        "outcome": "submitted" if outcome == "skipped" else outcome,
-        "responses": [{"status": "answered" if outcome == "submitted" else "unanswered",
-                       "user_response": "private-choice"}],
-    }) if outcome != "malformed" else "invalid JSON"
+    result = (
+        json.dumps(
+            {
+                "outcome": "submitted" if outcome == "skipped" else outcome,
+                "responses": [
+                    {
+                        "status": "answered" if outcome == "submitted" else "unanswered",
+                        "user_response": "private-choice",
+                    }
+                ],
+            }
+        )
+        if outcome != "malformed"
+        else "invalid JSON"
+    )
     await cards.observe("in", "tool_end", {**event, "result": result})
     final = str(cards._client.cardkit_update.call_args)
     expected = (
-        ("已收到你的选择" if language == "zh" else "Received your choice") if outcome == "submitted"
+        ("已收到你的选择" if language == "zh" else "Received your choice")
+        if outcome == "submitted"
         else ("本次澄清已结束" if language == "zh" else "Clarification ended")
     )
     assert expected in final
@@ -401,7 +450,9 @@ async def test_clarify_choices_use_inherited_button_card_and_core_resolution(ada
     try:
         mark_awaiting_text("clarify")
         with patch.object(
-            builtin.FeishuAdapter, "_send_interactive_card", new=AsyncMock(return_value=SendResult(success=True)),
+            builtin.FeishuAdapter,
+            "_send_interactive_card",
+            new=AsyncMock(return_value=SendResult(success=True)),
         ) as card:
             sent = await adapter.send_clarify("chat", "Which?", ["A", "B"], "clarify", "s")
         assert sent.success
@@ -480,7 +531,9 @@ async def test_background_card_uses_explicit_target_without_merging_active_turn(
     set_session_vars(platform="feishu", chat_id="foreground", message_id="in", session_key="s")
     await adapter.send_stream_frame("foreground", chat_id="foreground", reply_to="in", turn_id="t")
     result = await adapter.send(
-        "background", "done", metadata={"non_conversational": True, "_interim_send": True, "thread_id": "topic"},
+        "background",
+        "done",
+        metadata={"non_conversational": True, "_interim_send": True, "thread_id": "topic"},
     )
     assert result.success
     assert adapter.cards.turns["t"].text == "foreground"
@@ -513,7 +566,9 @@ async def test_default_cursor_stream_updates_one_answer_element(adapter):
     """真实消费者的默认光标不能导致每帧新建正文元素."""
     set_session_vars(platform="feishu", chat_id="chat", message_id="cursor-in")
     consumer = GatewayStreamConsumer(
-        adapter, "chat", config=StreamConsumerConfig(edit_interval=0.01, buffer_threshold=1),
+        adapter,
+        "chat",
+        config=StreamConsumerConfig(edit_interval=0.01, buffer_threshold=1),
         initial_reply_to_id="cursor-in",
     )
     sent = asyncio.Queue()
@@ -543,7 +598,10 @@ async def test_long_running_consumer_survives_new_stream(adapter, other_chat, wa
     """超过旧 TTL 的输出中/工具等待中回合，不能被另一个消费者清理或吞掉最终答案."""
     set_session_vars(platform="feishu", chat_id="chat-a", message_id="in-a", session_key="s-a")
     a = GatewayStreamConsumer(
-        adapter, "chat-a", config=StreamConsumerConfig(cursor=""), initial_reply_to_id="in-a",
+        adapter,
+        "chat-a",
+        config=StreamConsumerConfig(cursor=""),
+        initial_reply_to_id="in-a",
     )
     tasks = [asyncio.create_task(a.run())]
     try:
@@ -552,16 +610,24 @@ async def test_long_running_consumer_survives_new_stream(adapter, other_chat, wa
         key, turn = next(iter(adapter.cards.turns.items()))
         turn.session.created_at -= 86400
         if waiting_for_tool:
-            await adapter.cards.observe("in-a", "tool_start", {
-                "tool_name": "terminal", "tool_call_id": "slow-tool",
-            })
+            await adapter.cards.observe(
+                "in-a",
+                "tool_start",
+                {
+                    "tool_name": "terminal",
+                    "tool_call_id": "slow-tool",
+                },
+            )
         else:
             a.on_delta(" still running")
             assert await asyncio.to_thread(a.flush_pending_sync, 2)
 
         set_session_vars(platform="feishu", chat_id=other_chat, message_id="in-b", session_key="s-b")
         b = GatewayStreamConsumer(
-            adapter, other_chat, config=StreamConsumerConfig(cursor=""), initial_reply_to_id="in-b",
+            adapter,
+            other_chat,
+            config=StreamConsumerConfig(cursor=""),
+            initial_reply_to_id="in-b",
         )
         tasks.append(asyncio.create_task(b.run()))
         b.on_delta("other answer")
@@ -569,9 +635,15 @@ async def test_long_running_consumer_survives_new_stream(adapter, other_chat, wa
         assert key in adapter.cards.turns
         adapter.cards._client.cardkit_close_streaming.assert_not_awaited()
         if waiting_for_tool:
-            await adapter.cards.observe("in-a", "tool_end", {
-                "tool_name": "terminal", "tool_call_id": "slow-tool", "duration_ms": 86400000,
-            })
+            await adapter.cards.observe(
+                "in-a",
+                "tool_end",
+                {
+                    "tool_name": "terminal",
+                    "tool_call_id": "slow-tool",
+                    "duration_ms": 86400000,
+                },
+            )
         a.finish("complete long-running answer")
         await asyncio.wait_for(tasks[0], 2)
         assert a.final_content_delivered
@@ -589,9 +661,15 @@ async def test_long_running_consumer_survives_new_stream(adapter, other_chat, wa
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("method", [
-    "cardkit_batch_update", "cardkit_stream_element", "cardkit_close_streaming", "cardkit_update",
-])
+@pytest.mark.parametrize(
+    "method",
+    [
+        "cardkit_batch_update",
+        "cardkit_stream_element",
+        "cardkit_close_streaming",
+        "cardkit_update",
+    ],
+)
 async def test_real_consumer_recovers_sequence_conflict_without_fallback(adapter, method):
     from itertools import chain, repeat
 
@@ -601,7 +679,10 @@ async def test_real_consumer_recovers_sequence_conflict_without_fallback(adapter
     operation.side_effect = chain([FeishuAPIError("sequence conflict", code=300317)], repeat(None))
     set_session_vars(platform="feishu", chat_id="chat", message_id="in", session_key="s")
     consumer = GatewayStreamConsumer(
-        adapter, "chat", config=StreamConsumerConfig(cursor=""), initial_reply_to_id="in",
+        adapter,
+        "chat",
+        config=StreamConsumerConfig(cursor=""),
+        initial_reply_to_id="in",
     )
     task = asyncio.create_task(consumer.run())
     try:
@@ -635,7 +716,10 @@ async def test_exhausted_sequence_recovery_uses_host_fallback(adapter, method):
     operation.side_effect = FeishuAPIError("sequence conflict", code=300317)
     set_session_vars(platform="feishu", chat_id="chat", message_id="in", session_key="s")
     consumer = GatewayStreamConsumer(
-        adapter, "chat", config=StreamConsumerConfig(cursor=""), initial_reply_to_id="in",
+        adapter,
+        "chat",
+        config=StreamConsumerConfig(cursor=""),
+        initial_reply_to_id="in",
     )
     consumer.on_delta("answer")
     consumer.finish("complete answer")

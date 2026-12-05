@@ -79,7 +79,7 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
         self._card_loop = asyncio.get_running_loop()
         # 宿主中间帧带展示光标，比较累计正文前必须剥离；终态正文原样保留
         if not finalize and self._stream_cursor and text.endswith(self._stream_cursor):
-            text = text[:-len(self._stream_cursor)]
+            text = text[: -len(self._stream_cursor)]
         source_id = get_session_env("HERMES_SESSION_MESSAGE_ID") or reply_to or turn_id
         anchor = self._card_routes.get((chat_id, source_id), reply_to)
         try:

@@ -183,11 +183,14 @@ async def test_batch_retry_after_ambiguous_success_keeps_uuid_and_does_not_dupli
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("method,sdk_method,args", [
-    ("cardkit_update", "card_update", ("card", {})),
-    ("cardkit_close_streaming", "settings", ("card",)),
-    ("cardkit_batch_update", "batch_update", ("card", [])),
-])
+@pytest.mark.parametrize(
+    "method,sdk_method,args",
+    [
+        ("cardkit_update", "card_update", ("card", {})),
+        ("cardkit_close_streaming", "settings", ("card",)),
+        ("cardkit_batch_update", "batch_update", ("card", [])),
+    ],
+)
 async def test_cardkit_uuid_survives_transient_retries(method, sdk_method, args, monkeypatch):
     monkeypatch.setattr("hermes_lark_streaming.feishu.asyncio.sleep", AsyncMock())
     sdk = AsyncMock(side_effect=[_Resp(ok=False, code=2200), _Resp(ok=True)])

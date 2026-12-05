@@ -124,13 +124,21 @@ class SegmentState:
         if iteration is not None:
             self._reasoning_by_iteration.setdefault(iteration, self.segments[-1])
 
-    def on_answer_delta(self, text: str) -> None:
-        """处理 answer 增量，同类型追加否则新建 segment."""
+    def on_answer_delta(self, text: str, *, provisional: bool = False) -> None:
+        """处理 answer 增量，同类型追加否则新建 segment.
+
+        provisional：本条正文产生于某个工具调用之后，还不知道是不是最终回答，
+        先收进过程面板；完成态再把末尾连续的正文段提回卡片正文。
+        """
         if self.segments and self.segments[-1].type == SegmentType.ANSWER:
             self.segments[-1].text += text
             self.segments[-1].dirty = True
+            if provisional:
+                self.segments[-1].in_panel = True
         else:
-            self._new_answer(text)
+            seg = self._new_answer(text)
+            if provisional:
+                seg.in_panel = True
 
     def on_tool_event(self, tool_step_count: int, *, promote_answers: bool = True) -> None:
         """处理工具调用事件，同类型标记 dirty 否则新建 segment 并终结前序 tool segment.

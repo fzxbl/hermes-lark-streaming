@@ -24,7 +24,12 @@ def check_host() -> None:
     if match and tuple(map(int, match.groups())) < (0, 23, 4):
         raise RuntimeError("hermes-lark-streaming requires Hermes >= 0.23.4")
     required = {
-        "on_stream_start", "on_stream_delta", "pre_tool_call", "post_tool_call", "post_api_request", "on_session_end",
+        "on_stream_start",
+        "on_stream_delta",
+        "pre_tool_call",
+        "post_tool_call",
+        "post_api_request",
+        "on_session_end",
     }
     if not required <= plugins.VALID_HOOKS or not hasattr(plugins.PluginContext, "register_platform"):
         raise RuntimeError("Hermes native platform/stream hooks unavailable; Hermes >= 0.23.4 required")

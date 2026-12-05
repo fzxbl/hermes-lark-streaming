@@ -36,20 +36,25 @@ def test_vendor_replaces_directory_and_drops_upstream_tests(script, tmp_path):
     dest = tmp_path / "_vendor" / "feishu"
     dest.mkdir(parents=True)
     (dest / "stale.py").write_text("removed upstream")
-    source = archive({
-        "feishu/__init__.py": "from .register import register\n",
-        "feishu/LICENSE": "MIT License\n",
-        "feishu/cards/authz.py": "x = 1\n",
-        "feishu/tests/test_feishu.py": "",
-        "feishu/pytest.ini": "",
-        "feishu/.gitignore": "",
-        "feishu/__pycache__/adapter.cpython-311.pyc": "",
-        "discord/__init__.py": "",
-    })
+    source = archive(
+        {
+            "feishu/__init__.py": "from .register import register\n",
+            "feishu/LICENSE": "MIT License\n",
+            "feishu/cards/authz.py": "x = 1\n",
+            "feishu/tests/test_feishu.py": "",
+            "feishu/pytest.ini": "",
+            "feishu/.gitignore": "",
+            "feishu/__pycache__/adapter.cpython-311.pyc": "",
+            "discord/__init__.py": "",
+        }
+    )
     written = script.vendor(source, SHA, dest)
     assert written == ["LICENSE", "__init__.py", "cards/authz.py"]
     assert sorted(p.relative_to(dest).as_posix() for p in dest.rglob("*") if p.is_file()) == [
-        "LICENSE", "VENDORED", "__init__.py", "cards/authz.py",
+        "LICENSE",
+        "VENDORED",
+        "__init__.py",
+        "cards/authz.py",
     ]
     assert (dest / "VENDORED").read_text() == f"repo={script.REPO}\nsha={SHA}\n"
     # 同一 sha 重跑结果不变

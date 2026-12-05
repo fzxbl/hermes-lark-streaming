@@ -216,28 +216,40 @@ class TestBuildFooterElements:
         assert "↓" in result[1]["content"]
 
     def test_default_footer_has_single_row_with_context(self) -> None:
-        result = _build_footer_elements({
-            "duration": 5, "prompt_tokens": 20000, "context_length": 80000,
-            "input_tokens": 3000, "output_tokens": 150, "model": "test-model",
-        })
+        result = _build_footer_elements(
+            {
+                "duration": 5,
+                "prompt_tokens": 20000,
+                "context_length": 80000,
+                "input_tokens": 3000,
+                "output_tokens": 150,
+                "model": "test-model",
+            }
+        )
         assert result[1]["content"] == "✅ Completed · 5.0s · 20.0K/80.0K (25%) · test-model"
 
     @pytest.mark.parametrize("show_label", [False, True])
     def test_context_labels(self, show_label: bool) -> None:
         result = _build_footer_elements(
             {"prompt_tokens": 20000, "context_length": 80000},
-            fields=[["context"]], show_label=show_label,
+            fields=[["context"]],
+            show_label=show_label,
         )
         text = result[1]["i18n_content"]
         assert "20.0K" in text["en_us"]
         assert ("Context" in text["en_us"]) == show_label
         assert ("上下文" in text["zh_cn"]) == show_label
 
-    @pytest.mark.parametrize("data", [
-        {}, {"context_length": 80000}, {"prompt_tokens": 20000},
-        {"prompt_tokens": 20000, "context_length": 0},
-        {"prompt_tokens": -1, "context_length": 80000},
-    ])
+    @pytest.mark.parametrize(
+        "data",
+        [
+            {},
+            {"context_length": 80000},
+            {"prompt_tokens": 20000},
+            {"prompt_tokens": 20000, "context_length": 0},
+            {"prompt_tokens": -1, "context_length": 80000},
+        ],
+    )
     def test_context_without_valid_pair_is_omitted(self, data: dict) -> None:
         assert _build_footer_elements(data, fields=[["context"]]) == []
 
@@ -513,8 +525,9 @@ class TestBuildSegmentCompleteCard:
         # 无 collapsible_panel（工具面板）
         assert not any(e.get("tag") == "collapsible_panel" for e in card["body"]["elements"])
         # 但 answer 依然在
-        assert any(e.get("tag") == "markdown" and "hello" in str(e.get("content", ""))
-                   for e in card["body"]["elements"])
+        assert any(
+            e.get("tag") == "markdown" and "hello" in str(e.get("content", "")) for e in card["body"]["elements"]
+        )
 
     def test_show_tool_use_true_default_shows_panel(self) -> None:
         """show_tool_use 默认 True → 工具面板保留（向后兼容）."""
@@ -596,6 +609,7 @@ class TestBuildHeader:
         assert "zh_cn" in header["title"]["i18n_content"]
         assert "en_us" in header["title"]["i18n_content"]
 
+
 class TestStreamingCardHeader:
     def test_header_absent_by_default(self) -> None:
         card = build_streaming_card_v2()
@@ -671,9 +685,19 @@ class TestToolStepInputBlock:
 
     @staticmethod
     def _step(**blocks):
-        base = {"name": "terminal", "title": "Terminal", "status": "success", "detail": "", "output": "",
-                "error": "", "icon": "tool", "elapsed_ms": 0,
-                "input_block": None, "result_block": None, "error_block": None}
+        base = {
+            "name": "terminal",
+            "title": "Terminal",
+            "status": "success",
+            "detail": "",
+            "output": "",
+            "error": "",
+            "icon": "tool",
+            "elapsed_ms": 0,
+            "input_block": None,
+            "result_block": None,
+            "error_block": None,
+        }
         base.update(blocks)
         return base
 
@@ -683,14 +707,16 @@ class TestToolStepInputBlock:
         assert "**Input**" in out["text"]["content"]
 
     def test_input_before_result(self) -> None:
-        out = _build_tool_step_output(self._step(
-            input_block=_fenced_block("json", '{"a": 1}'), result_block=_fenced_block("text", "ok")))
+        out = _build_tool_step_output(
+            self._step(input_block=_fenced_block("json", '{"a": 1}'), result_block=_fenced_block("text", "ok"))
+        )
         content = out["text"]["content"]
         assert content.index("**Input**") < content.index("**Result**")
 
     def test_input_before_error(self) -> None:
-        out = _build_tool_step_output(self._step(
-            input_block=_fenced_block("json", '{"a": 1}'), error_block=_fenced_block("text", "boom")))
+        out = _build_tool_step_output(
+            self._step(input_block=_fenced_block("json", '{"a": 1}'), error_block=_fenced_block("text", "boom"))
+        )
         content = out["text"]["content"]
         assert content.index("**Input**") < content.index("**Error**")
 
@@ -703,9 +729,13 @@ class TestProcessOuterPanel:
 
     def test_process_wrapped_in_outer_panel(self) -> None:
         card = build_complete_card(
-            segments=[_seg("tool", tool_offset=0, tool_end_offset=1), _seg("reasoning", "think"),
-                      _seg("answer", "final")],
-            all_tool_steps=[_step()], footer_enabled=False,
+            segments=[
+                _seg("tool", tool_offset=0, tool_end_offset=1),
+                _seg("reasoning", "think"),
+                _seg("answer", "final"),
+            ],
+            all_tool_steps=[_step()],
+            footer_enabled=False,
         )
         els = card["body"]["elements"]
         assert els[0]["tag"] == "collapsible_panel" and els[0]["expanded"] is False
@@ -717,9 +747,13 @@ class TestProcessOuterPanel:
 
     def test_interim_answer_goes_into_outer_panel(self) -> None:
         card = build_complete_card(
-            segments=[_seg("answer", "我先查一下"), _seg("tool", tool_offset=0, tool_end_offset=1),
-                      _seg("answer", "最终")],
-            all_tool_steps=[_step()], footer_enabled=False,
+            segments=[
+                _seg("answer", "我先查一下"),
+                _seg("tool", tool_offset=0, tool_end_offset=1),
+                _seg("answer", "最终"),
+            ],
+            all_tool_steps=[_step()],
+            footer_enabled=False,
         )
         outer = _outer(card)
         assert "我先查一下" in str(outer)
@@ -733,10 +767,16 @@ class TestProcessOuterPanel:
     def test_outer_title_counts_and_elapsed(self) -> None:
         steps = [_step(), _step(), _step("error"), _step()]
         card = build_complete_card(
-            segments=[_seg("reasoning", "r1"), _seg("tool", tool_offset=0, tool_end_offset=2),
-                      _seg("reasoning", "r2"), _seg("tool", tool_offset=2, tool_end_offset=4),
-                      _seg("answer", "done")],
-            all_tool_steps=steps, footer_data={"duration": 60.7}, footer_enabled=False,
+            segments=[
+                _seg("reasoning", "r1"),
+                _seg("tool", tool_offset=0, tool_end_offset=2),
+                _seg("reasoning", "r2"),
+                _seg("tool", tool_offset=2, tool_end_offset=4),
+                _seg("answer", "done"),
+            ],
+            all_tool_steps=steps,
+            footer_data={"duration": 60.7},
+            footer_enabled=False,
         )
         title = _title(_outer(card))
         assert "💭 2" in title and "🔧 4" in title and "❌ 1" in title
@@ -745,7 +785,8 @@ class TestProcessOuterPanel:
     def test_outer_title_omits_zero_failures(self) -> None:
         card = build_complete_card(
             segments=[_seg("tool", tool_offset=0, tool_end_offset=1), _seg("answer", "ok")],
-            all_tool_steps=[_step()], footer_enabled=False,
+            all_tool_steps=[_step()],
+            footer_enabled=False,
         )
         title = _title(_outer(card))
         assert "❌" not in title and "💭" not in title and "🔧 1" in title
@@ -753,7 +794,9 @@ class TestProcessOuterPanel:
     def test_outer_panel_expanded_follows_config(self) -> None:
         card = build_complete_card(
             segments=[_seg("reasoning", "r"), _seg("answer", "a")],
-            all_tool_steps=[], panel_expanded=True, footer_enabled=False,
+            all_tool_steps=[],
+            panel_expanded=True,
+            footer_enabled=False,
         )
         outer = _outer(card)
         assert outer["expanded"] is True
@@ -763,7 +806,8 @@ class TestProcessOuterPanel:
         # 有外层面板但没有最终回答（拆卡封存、审批中）时不写误导性的 "Done."
         card = build_complete_card(
             segments=[_seg("answer", "我先查一下"), _seg("tool", tool_offset=0, tool_end_offset=1)],
-            all_tool_steps=[_step()], footer_enabled=False,
+            all_tool_steps=[_step()],
+            footer_enabled=False,
         )
         outer = _outer(card)
         assert "我先查一下" in str(outer)
@@ -774,7 +818,9 @@ class TestProcessOuterPanel:
     def test_seal_card_without_footer_data(self) -> None:
         card = build_complete_card(
             segments=[_seg("tool", tool_offset=0, tool_end_offset=1)],
-            all_tool_steps=[_step()], footer_data=None, footer_enabled=False,
+            all_tool_steps=[_step()],
+            footer_data=None,
+            footer_enabled=False,
         )
         title = _title(_outer(card))
         assert "🔧 1" in title and "s)" not in title and not title.rstrip().endswith("s")
@@ -782,15 +828,18 @@ class TestProcessOuterPanel:
     def test_hidden_tools_only_no_outer_panel(self) -> None:
         card = build_complete_card(
             segments=[_seg("tool", tool_offset=0, tool_end_offset=1)],
-            all_tool_steps=[_step()], show_tool_use=False, footer_enabled=False,
+            all_tool_steps=[_step()],
+            show_tool_use=False,
+            footer_enabled=False,
         )
         assert not any(e.get("tag") == "collapsible_panel" for e in card["body"]["elements"])
 
     def test_hidden_tools_not_counted(self) -> None:
         card = build_complete_card(
-            segments=[_seg("reasoning", "r"), _seg("tool", tool_offset=0, tool_end_offset=1),
-                      _seg("answer", "a")],
-            all_tool_steps=[_step()], show_tool_use=False, footer_enabled=False,
+            segments=[_seg("reasoning", "r"), _seg("tool", tool_offset=0, tool_end_offset=1), _seg("answer", "a")],
+            all_tool_steps=[_step()],
+            show_tool_use=False,
+            footer_enabled=False,
         )
         title = _title(_outer(card))
         assert "💭 1" in title and "🔧" not in title
@@ -801,9 +850,14 @@ class TestFinalReviewFixes:
 
     def test_hidden_trailing_tool_does_not_hide_answer(self) -> None:
         card = build_complete_card(
-            segments=[_seg("reasoning", "think"), _seg("answer", "FULL ANSWER"),
-                      _seg("tool", tool_offset=0, tool_end_offset=1)],
-            all_tool_steps=[_step()], show_tool_use=False, footer_enabled=False,
+            segments=[
+                _seg("reasoning", "think"),
+                _seg("answer", "FULL ANSWER"),
+                _seg("tool", tool_offset=0, tool_end_offset=1),
+            ],
+            all_tool_steps=[_step()],
+            show_tool_use=False,
+            footer_enabled=False,
         )
         top_md = [e["content"] for e in card["body"]["elements"] if e.get("tag") == "markdown"]
         assert top_md == ["FULL ANSWER"]
@@ -812,7 +866,8 @@ class TestFinalReviewFixes:
     def test_empty_tool_slice_is_not_a_boundary(self) -> None:
         card = build_complete_card(
             segments=[_seg("answer", "A"), _seg("tool", tool_offset=5, tool_end_offset=5)],
-            all_tool_steps=[_step()], footer_enabled=False,
+            all_tool_steps=[_step()],
+            footer_enabled=False,
         )
         top_md = [e["content"] for e in card["body"]["elements"] if e.get("tag") == "markdown"]
         assert top_md == ["A"]
@@ -828,7 +883,8 @@ class TestFinalReviewFixes:
             tracker.record_end("terminal", target=step, output="果" * 500)
         card = build_complete_card(
             segments=[_seg("tool", tool_offset=0, tool_end_offset=24), _seg("answer", "结论" * 200)],
-            all_tool_steps=tracker.build_display_steps(), footer_data={"duration": 30.0},
+            all_tool_steps=tracker.build_display_steps(),
+            footer_data={"duration": 30.0},
         )
         assert len(json.dumps(card, ensure_ascii=False).encode()) <= 30 * 1024
 
@@ -860,7 +916,8 @@ class TestFinalAnswerBoundaryIsLastTool:
     def test_reasoning_arriving_after_answer_keeps_answer_on_top(self) -> None:
         card = build_complete_card(
             segments=[_seg("answer", "FULL ANSWER"), _seg("reasoning", "think")],
-            all_tool_steps=[], footer_enabled=False,
+            all_tool_steps=[],
+            footer_enabled=False,
         )
         outer = _outer(card)
         assert "think" in str(outer) and "FULL ANSWER" not in str(outer)
@@ -869,9 +926,14 @@ class TestFinalAnswerBoundaryIsLastTool:
 
     def test_late_reasoning_after_final_answer_with_tools(self) -> None:
         card = build_complete_card(
-            segments=[_seg("answer", "我先查一下"), _seg("tool", tool_offset=0, tool_end_offset=1),
-                      _seg("answer", "最终"), _seg("reasoning", "晚到的思考")],
-            all_tool_steps=[_step()], footer_enabled=False,
+            segments=[
+                _seg("answer", "我先查一下"),
+                _seg("tool", tool_offset=0, tool_end_offset=1),
+                _seg("answer", "最终"),
+                _seg("reasoning", "晚到的思考"),
+            ],
+            all_tool_steps=[_step()],
+            footer_enabled=False,
         )
         outer = _outer(card)
         assert "我先查一下" in str(outer) and "晚到的思考" in str(outer)
