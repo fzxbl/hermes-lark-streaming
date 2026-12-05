@@ -391,9 +391,10 @@ class StreamingController:
                     # 请求期间仍可能收到增量或图片回调，不能在返回后清掉它们的 dirty。
                     seg.dirty = False
                     _logger.info(
-                        "CardKit stream element: msg=%s seq=%d type=reasoning len=%d",
+                        "CardKit stream element: msg=%s seq=%d type=reasoning el=%s len=%d",
                         session.message_id[:12],
                         session.sequence + 1,
+                        seg.text_el_id or seg.el_id,
                         len(content),
                     )
                     await self._cardkit_call(
@@ -410,9 +411,10 @@ class StreamingController:
                     content = _downgrade_tables(optimize_markdown_style(content)) or " "
                     seg.dirty = False
                     _logger.info(
-                        "CardKit stream element: msg=%s seq=%d type=answer len=%d",
+                        "CardKit stream element: msg=%s seq=%d type=answer el=%s len=%d",
                         session.message_id[:12],
                         session.sequence + 1,
+                        seg.text_el_id or seg.el_id,
                         len(content),
                     )
                     await self._cardkit_call(
@@ -853,8 +855,9 @@ class StreamingController:
             )
 
         _logger.info(
-            "CardKit complete: segs=%s",
-            [(s.type.value, s.in_panel, len(s.text)) for s in active_segments],
+            "CardKit complete: split=%d segs=%s",
+            session.split_index,
+            [(s.el_id, s.type.value, s.in_panel, len(s.text)) for s in active_segments],
         )
         card = build_complete_card(
             segments=active_segments,
