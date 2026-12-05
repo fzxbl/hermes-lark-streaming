@@ -177,8 +177,9 @@ class StreamCardController(StreamingController):
 
     def _replace_text(self, turn: Turn, text: str) -> None:
         session = turn.session
-        # 已经出现过工具调用：这段正文还不知道是不是最终回答，先当过程内容
-        provisional = any(s.type == SegmentType.TOOL for s in session.active_segments())
+        # 本轮出现过工具调用：这段正文还不知道是不是最终回答，先当过程内容。
+        # 必须看整轮：拆卡后 active_segments() 只剩新卡，早先的工具不在其中
+        provisional = any(s.type == SegmentType.TOOL for s in session.segment_state.segments)
         if text.startswith(turn.text):
             session.segment_state.on_answer_delta(text[len(turn.text) :], provisional=provisional)
         else:

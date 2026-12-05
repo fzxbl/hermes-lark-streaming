@@ -310,3 +310,26 @@ async def test_completion_hoists_only_trailing_answer() -> None:
     assert "过渡" in str(panel)
     outside = [e.get("content") for e in body if e.get("tag") == "markdown"]
     assert outside[0] == "最终回答" and "过渡" not in outside
+
+
+@pytest.mark.asyncio
+async def test_text_after_split_is_still_provisional(tmp_path) -> None:
+    """拆卡后 active_segments() 里没有工具，但整轮已有工具：正文仍要进面板."""
+    from hermes_lark_streaming.streaming.session import SessionState
+
+    ctrl, _ = _setup()
+    session = _session()
+    session.state = SessionState.STREAMING
+
+    session.tool_use.record_start("terminal", "ls")
+    session.segment_state.on_tool_event(1)
+    await ctrl._do_flush(session)
+
+    session.split_index = len(session.segment_state.segments)  # 模拟已拆卡
+    turn = type("T", (), {})()
+    turn.session = session
+    turn.text = ""
+    turn.clarify_prompt = None
+    ctrl._replace_text(turn, "拆卡之后的正文")
+
+    assert session.segment_state.segments[-1].in_panel is True
