@@ -852,6 +852,10 @@ class StreamingController:
                 log_prefix="CardKit",
             )
 
+        _logger.info(
+            "CardKit complete: segs=%s",
+            [(s.type.value, s.in_panel, len(s.text)) for s in active_segments],
+        )
         card = build_complete_card(
             segments=active_segments,
             all_tool_steps=all_tool_steps,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
@@ -13,6 +14,8 @@ from .markdown import (
     _split_long_text,
     optimize_markdown_style,
 )
+
+_logger = logging.getLogger("hermes_lark_streaming")
 
 STREAMING_ELEMENT_ID = "streaming_content"
 REASONING_TEXT_ELEMENT_ID = "reasoning_text"
@@ -561,6 +564,9 @@ def build_complete_card(
     elements: list[dict] = []
     has_answer = False
     process, final = _split_process_and_final(segments, all_tool_steps, show_tool_use=show_tool_use)
+    _logger.info(
+        "CardKit render split: process=%s final=%s", [s.type.value for s in process], [s.type.value for s in final]
+    )
 
     children: list[dict] = []
     reasoning_count = tool_count = failed_count = 0
