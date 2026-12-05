@@ -203,3 +203,42 @@ async def test_failed_move_batch_deletes_leftover_on_next_flush() -> None:
     assert deletes == [["answer_0"]]
     assert session.stale_element_ids == set()
     assert session.segment_state.segments[0].created is True
+
+
+@pytest.mark.asyncio
+async def test_panel_title_counts_promoted_text_as_thought() -> None:
+    """标题要保留“思考 N 段”，过渡正文按思考段计数."""
+    ctrl, _ = _setup()
+    session = _session()
+
+    session.segment_state.on_answer_delta("第一段")
+    await ctrl._do_flush(session)
+    session.tool_use.record_start("terminal", "ls")
+    session.segment_state.on_tool_event(1)
+    await ctrl._do_flush(session)
+
+    title = ctrl._process_panel_title(session, session.tool_use.build_display_steps())
+    assert "💭 1" in title
+    assert "🔧 1" in title
+
+
+@pytest.mark.asyncio
+async def test_complete_panel_title_counts_promoted_text_as_thought() -> None:
+    session = _session()
+    session.segment_state.on_answer_delta("第一段")
+    session.tool_use.record_start("terminal", "ls")
+    session.tool_use.record_end("terminal", output="ok")
+    session.segment_state.on_tool_event(1)
+    session.segment_state.on_answer_delta("第二段")
+    session.tool_use.record_start("terminal", "pwd")
+    session.segment_state.on_tool_event(2)
+    session.segment_state.on_answer_delta("最终回答")
+
+    card = build_complete_card(
+        segments=session.active_segments(),
+        all_tool_steps=session.tool_use.build_display_steps(),
+        show_tool_use=True,
+    )
+    panel = next(e for e in card["body"]["elements"] if e.get("tag") == "collapsible_panel")
+    title = panel["header"]["title"]["content"]
+    assert "💭 2" in title and "🔧 2" in title

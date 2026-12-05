@@ -570,6 +570,10 @@ class StreamingController:
         for seg in session.active_segments():
             if seg.type == SegmentType.REASONING:
                 reasoning += 1
+            elif seg.type == SegmentType.ANSWER and seg.in_panel:
+                # 收进面板的过渡正文按“思考段”计数，与完成态标题口径一致
+                if seg.text:
+                    reasoning += 1
             elif seg.type == SegmentType.TOOL and self._cfg.show_tool_use:
                 steps = all_steps[seg.tool_offset : tool_segment_end(seg, all_steps)]
                 tools += len(steps)

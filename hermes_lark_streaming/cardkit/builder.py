@@ -580,6 +580,8 @@ def build_complete_card(
                 failed_count += sum(1 for s in steps if s.get("status") == "error")
                 children.append(_build_tool_panel(steps, expanded=panel_expanded, element_id=None))
         elif seg.type == SegmentType.ANSWER and seg.text:
+            # 过渡正文就是这里的“思考”，标题按段数统计（渲染仍是纯正文，不再套一层折叠）
+            reasoning_count += 1
             children.extend(_answer_elements(seg.text, body_text_size))
 
     if reasoning_count or tool_count:
