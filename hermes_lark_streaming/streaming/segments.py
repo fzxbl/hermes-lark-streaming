@@ -21,6 +21,8 @@ class Segment:
         "el_id",
         "elapsed_ms",
         "element_estimate",
+        "in_panel",
+        "panel_move_pending",
         "reasoning_finalized",
         "start_time",
         "text",
@@ -38,6 +40,8 @@ class Segment:
         self.element_estimate: int = 0
         self.text: str = ""
         self.text_el_id: str = ""
+        self.in_panel = False  # 过程面板内的内容（过渡正文、思考、工具）
+        self.panel_move_pending = False  # 已创建但还要从正文挪进面板
         self.tool_offset: int = 0
         self.tool_end_offset: int = 0  # 0 = 未终结；>= 1 表示已终结
         self.start_time: float = 0.0
@@ -128,8 +132,11 @@ class SegmentState:
         else:
             self._new_answer(text)
 
-    def on_tool_event(self, tool_step_count: int) -> None:
-        """处理工具调用事件，同类型标记 dirty 否则新建 segment 并终结前序 tool segment."""
+    def on_tool_event(self, tool_step_count: int, *, promote_answers: bool = True) -> None:
+        """处理工具调用事件，同类型标记 dirty 否则新建 segment 并终结前序 tool segment.
+
+        promote_answers：工具面板被隐藏时不要搬正文（否则会凭空多出一个只有文字的面板）。
+        """
         if tool_step_count <= 0:
             return
         if self.segments and self.segments[-1].type == SegmentType.TOOL:
@@ -140,7 +147,22 @@ class SegmentState:
                 seg.tool_end_offset = tool_step_count - 1
                 seg.dirty = True
                 break
+        if promote_answers:
+            self._promote_trailing_answers()
         self._new_tool(tool_step_count - 1)
+
+    def _promote_trailing_answers(self) -> None:
+        """工具调用开启新一段：其前面的正文都是过渡文字，收进过程面板.
+
+        流式期间无法预知哪段正文是最终回答；工具事件是唯一可靠的段边界，
+        跨过边界后这段正文就不再是回答，留在卡片正文会让思考过程泄露在面板外。
+        已创建的元素要删掉重建成面板子元素（panel_move_pending），未创建的直接改归属。
+        """
+        for seg in reversed(self.segments):
+            if seg.type != SegmentType.ANSWER or seg.in_panel:
+                break
+            seg.in_panel = True
+            seg.panel_move_pending = seg.created
 
     def mark_tool_segments_dirty(self) -> None:
         """工具预算按工具数平分，份额变化时所有工具面板都要按新份额重画."""

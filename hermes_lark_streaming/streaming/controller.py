@@ -81,7 +81,10 @@ class StreamingController:
     _cleanup_session: Callable[[CardSession], None]
 
     async def _cardkit_call(
-        self, session: CardSession, operation: Callable[..., Awaitable[None]], *args: Any,
+        self,
+        session: CardSession,
+        operation: Callable[..., Awaitable[None]],
+        *args: Any,
     ) -> None:
         """同一操作重用幂等 ID；仅序号冲突时递增重试，保持会话后续序号同步."""
         request_id = uuid.uuid4().hex
@@ -142,13 +145,15 @@ class StreamingController:
                     card_msg_id = await self._send_card_reference(session, card_id)
                 except FeishuAPIError:
                     card_msg_id = await self._client.send_card_to_chat(
-                        chat_id=session.chat_id, card={"type": "card", "data": {"card_id": card_id}},
+                        chat_id=session.chat_id,
+                        card={"type": "card", "data": {"card_id": card_id}},
                     )
             session.set_card(card_id=card_id, card_msg_id=card_msg_id)
             session.element_count = 1  # loading element
             session.flush.set_throttle(CARDKIT_MS)
 
             if session.image_resolver is None:
+
                 def image_resolved() -> None:
                     for seg in session.active_segments():
                         if seg.type == SegmentType.ANSWER:
@@ -191,6 +196,7 @@ class StreamingController:
         new_el_estimates: dict[str, int] = {}
         updated_tool_segs: list[Segment] = []
         new_el_total = 0  # 同一 flush 内新 segment 估计 + dirty segment 增量的累计
+        moved_ids: set[str] = set()  # 本轮已就地发出的旧元素删除，避免重复删
 
         for i, seg in enumerate(segments):
             if i < session.split_index:
@@ -203,6 +209,19 @@ class StreamingController:
                     seg.created = True  # 防止 next flush 再次进入 not created 分支
                 seg.dirty = False
                 continue
+
+            if seg.panel_move_pending:
+                seg.panel_move_pending = False
+                if seg.created:
+                    # 从正文挪进面板：换 id 重建（同批内旧元素可能还在），旧 id 同批删掉
+                    session.stale_element_ids.add(seg.el_id)
+                    moved_ids.add(seg.el_id)
+                    actions.append({"action": "delete_elements", "params": {"element_ids": [seg.el_id]}})
+                    session.element_count = max(session.element_count - seg.element_estimate, 0)
+                    seg.element_estimate = 0
+                    seg.created = False
+                    seg.el_id = f"{seg.el_id}_p"
+                seg.dirty = True
 
             if not seg.created:
                 estimated = estimate_segment_elements(seg, all_steps)
@@ -225,7 +244,12 @@ class StreamingController:
                     and not session.split_disabled
                 ):
                     split_ok = await self._do_split_card(
-                        session, i, actions, new_el_ids, new_el_estimates, updated_tool_segs,
+                        session,
+                        i,
+                        actions,
+                        new_el_ids,
+                        new_el_estimates,
+                        updated_tool_segs,
                     )
                     if not split_ok:
                         return
@@ -240,14 +264,19 @@ class StreamingController:
                 new_el_ids.add(seg.el_id)
                 new_el_estimates[seg.el_id] = estimated
                 new_el_total += estimated
-                if seg.type in (SegmentType.REASONING, SegmentType.TOOL):
+                if seg.type in (SegmentType.REASONING, SegmentType.TOOL) or seg.in_panel:
                     if not (session.process_panel_created or session.process_panel_pending):
                         new_el_total += PROCESS_PANEL_OVERHEAD
                     actions.append(self._process_add_action(session, seg, all_steps))
                 else:
-                    actions.append(build_add_segment_action(
-                        seg, all_steps, text_size=self._cfg.body_text_size, panel_expanded=self._cfg.panel_expanded,
-                    ))
+                    actions.append(
+                        build_add_segment_action(
+                            seg,
+                            all_steps,
+                            text_size=self._cfg.body_text_size,
+                            panel_expanded=self._cfg.panel_expanded,
+                        )
+                    )
                 if (
                     seg.type == SegmentType.TOOL
                     and i + 1 < len(segments)
@@ -256,7 +285,12 @@ class StreamingController:
                     and not session.split_disabled
                 ):
                     split_ok = await self._do_split_card(
-                        session, i + 1, actions, new_el_ids, new_el_estimates, updated_tool_segs,
+                        session,
+                        i + 1,
+                        actions,
+                        new_el_ids,
+                        new_el_estimates,
+                        updated_tool_segs,
                     )
                     if not split_ok:
                         return
@@ -301,9 +335,7 @@ class StreamingController:
                     new_el_total = 0
                     continue
                 estimate = estimate_tool_elements(start, end, all_steps)
-                actions.append(
-                    build_tool_update_action(element_id=seg.el_id, steps=all_steps[start:end])
-                )
+                actions.append(build_tool_update_action(element_id=seg.el_id, steps=all_steps[start:end]))
                 updated_tool_segs.append(seg)
                 new_el_estimates[seg.el_id] = estimate
                 new_el_total += estimate - seg.element_estimate
@@ -315,13 +347,23 @@ class StreamingController:
                     actions.append(build_process_panel_title_action(title))
                 session.process_panel_title_pending = title
 
+        leftovers = sorted(session.stale_element_ids - moved_ids)
+        if leftovers:
+            # 上一轮 batch 失败留下的旧元素，这轮补删
+            actions.append({"action": "delete_elements", "params": {"element_ids": leftovers}})
         if actions and not await self._do_batch_update(
-            session, segments, actions, new_el_ids, new_el_estimates, updated_tool_segs,
+            session,
+            segments,
+            actions,
+            new_el_ids,
+            new_el_estimates,
+            updated_tool_segs,
         ):
             return
+        session.stale_element_ids.clear()
 
         # ── 步骤 2: stream_element 刷脏文本 ──
-        for seg in segments[session.split_index:]:
+        for seg in segments[session.split_index :]:
             if not seg.created or not seg.dirty:
                 continue
             try:
@@ -336,7 +378,9 @@ class StreamingController:
                         len(content),
                     )
                     await self._cardkit_call(
-                        session, self._client.cardkit_stream_element, session.card_id,
+                        session,
+                        self._client.cardkit_stream_element,
+                        session.card_id,
                         seg.text_el_id,
                         content,
                     )
@@ -353,7 +397,9 @@ class StreamingController:
                         len(content),
                     )
                     await self._cardkit_call(
-                        session, self._client.cardkit_stream_element, session.card_id,
+                        session,
+                        self._client.cardkit_stream_element,
+                        session.card_id,
                         seg.el_id,
                         content,
                     )
@@ -387,18 +433,18 @@ class StreamingController:
         pre_flush_reasoning_elapsed = {
             seg.el_id: seg.elapsed_ms for seg in segments if seg.type == SegmentType.REASONING
         }
-        pre_flush_tool_offsets = {
-            seg.el_id: seg.tool_end_offset for seg in updated_tool_segs
-        }
+        pre_flush_tool_offsets = {seg.el_id: seg.tool_end_offset for seg in updated_tool_segs}
         pre_flush_tool_steps = session.tool_use.build_display_steps()
         pre_flush_tool_slices = {
-            seg.el_id: pre_flush_tool_steps[seg.tool_offset:tool_segment_end(seg, pre_flush_tool_steps)]
+            seg.el_id: pre_flush_tool_steps[seg.tool_offset : tool_segment_end(seg, pre_flush_tool_steps)]
             for seg in updated_tool_segs
         }
         try:
             try:
                 await self._cardkit_call(
-                    session, self._client.cardkit_batch_update, session.card_id,
+                    session,
+                    self._client.cardkit_batch_update,
+                    session.card_id,
                     actions,
                 )
             except BaseException:
@@ -425,9 +471,7 @@ class StreamingController:
             current_tool_steps = session.tool_use.build_display_steps()
             for seg in updated_tool_segs:
                 offset_ok = pre_flush_tool_offsets.get(seg.el_id, -1) == seg.tool_end_offset
-                current_tool_slice = current_tool_steps[
-                    seg.tool_offset:tool_segment_end(seg, current_tool_steps)
-                ]
+                current_tool_slice = current_tool_steps[seg.tool_offset : tool_segment_end(seg, current_tool_steps)]
                 tool_slice_ok = pre_flush_tool_slices.get(seg.el_id) == current_tool_slice
                 if seg.el_id in new_el_estimates:
                     estimate = new_el_estimates[seg.el_id]
@@ -458,7 +502,7 @@ class StreamingController:
             if missing_el_id == PROCESS_PANEL_ELEMENT_ID and session.process_panel_created:
                 # 外层面板没了，其中的思考/工具也随之不存在：全部标记为未创建，下一轮连同面板重建
                 session.element_count -= PROCESS_PANEL_OVERHEAD
-                for seg in segments[session.split_index:]:
+                for seg in segments[session.split_index :]:
                     if seg.created and seg.type in (SegmentType.REASONING, SegmentType.TOOL):
                         seg.created = False
                         seg.dirty = True
@@ -467,7 +511,7 @@ class StreamingController:
                 session.reset_process_panel()
                 _logger.info("CardKit recovered missing process panel -> will re-add on next flush")
             elif missing_el_id:
-                for seg in segments[session.split_index:]:
+                for seg in segments[session.split_index :]:
                     if seg.el_id == missing_el_id and seg.created:
                         seg.created = False
                         seg.dirty = True
@@ -487,24 +531,37 @@ class StreamingController:
         return True
 
     def _process_add_action(
-        self, session: CardSession, seg: Segment, all_steps: list[ToolDisplayStep],
+        self,
+        session: CardSession,
+        seg: Segment,
+        all_steps: list[ToolDisplayStep],
     ) -> dict[str, Any]:
         """思考/工具段追加进外层面板；面板还没有时连同首个子项一起创建."""
         if session.process_panel_created or session.process_panel_pending:
             return build_add_segment_action(
-                seg, all_steps, text_size=self._cfg.body_text_size,
-                panel_expanded=self._cfg.panel_expanded, into_panel=PROCESS_PANEL_ELEMENT_ID,
+                seg,
+                all_steps,
+                text_size=self._cfg.body_text_size,
+                panel_expanded=self._cfg.panel_expanded,
+                into_panel=PROCESS_PANEL_ELEMENT_ID,
             )
         # 本卡已有正文时插到第一段正文前，保证面板在最上方；否则插到加载占位前
         before = next(
-            (s.el_id for s in session.active_segments() if s.type == SegmentType.ANSWER and s.created),
+            (
+                s.el_id
+                for s in session.active_segments()
+                if s.type == SegmentType.ANSWER and s.created and not s.in_panel
+            ),
             _LOADING_ELEMENT_ID,
         )
         session.process_panel_pending = True
         title = self._process_panel_title(session, all_steps)
         session.process_panel_title_pending = title
         child = segment_element(
-            seg, all_steps, text_size=self._cfg.body_text_size, panel_expanded=self._cfg.panel_expanded,
+            seg,
+            all_steps,
+            text_size=self._cfg.body_text_size,
+            panel_expanded=self._cfg.panel_expanded,
         )
         return build_add_process_panel_action(child, title=title, expanded=self._cfg.panel_expanded, before=before)
 
@@ -514,7 +571,7 @@ class StreamingController:
             if seg.type == SegmentType.REASONING:
                 reasoning += 1
             elif seg.type == SegmentType.TOOL and self._cfg.show_tool_use:
-                steps = all_steps[seg.tool_offset:tool_segment_end(seg, all_steps)]
+                steps = all_steps[seg.tool_offset : tool_segment_end(seg, all_steps)]
                 tools += len(steps)
                 failed += sum(1 for s in steps if s.get("status") == "error")
         elapsed_ms = max(0.0, (time.time() - session.created_at) * 1000)
@@ -577,14 +634,19 @@ class StreamingController:
         actions.append(
             build_tool_update_action(
                 element_id=seg.el_id,
-                steps=all_steps[seg.tool_offset:split_offset],
+                steps=all_steps[seg.tool_offset : split_offset],
             )
         )
         updated_tool_segs.append(seg)
         new_el_estimates[seg.el_id] = old_estimate
         segment_state.split_tool_segment(index, split_offset)
         split_ok = await self._do_split_card(
-            session, index + 1, actions, new_el_ids, new_el_estimates, updated_tool_segs,
+            session,
+            index + 1,
+            actions,
+            new_el_ids,
+            new_el_estimates,
+            updated_tool_segs,
         )
         if not split_ok:
             return "failed"
@@ -634,7 +696,8 @@ class StreamingController:
         if session.anchor_id:
             return await self._client.reply_card_by_id(session.anchor_id, card_id)
         return await self._client.send_card_to_chat(
-            chat_id=session.chat_id, card={"type": "card", "data": {"card_id": card_id}},
+            chat_id=session.chat_id,
+            card={"type": "card", "data": {"card_id": card_id}},
         )
 
     async def _create_streaming_card(self, session: CardSession) -> tuple[str, str] | None:
@@ -677,7 +740,12 @@ class StreamingController:
         seal_start_idx = session.split_index
 
         if actions and not await self._do_batch_update(
-            session, segments, actions, new_el_ids, new_el_estimates, updated_tool_segs,
+            session,
+            segments,
+            actions,
+            new_el_ids,
+            new_el_estimates,
+            updated_tool_segs,
         ):
             return False
 
@@ -698,6 +766,8 @@ class StreamingController:
         session.sequence = 1  # 新卡从 1 重新计数
         session.split_disabled = False
         session.split_index = split_idx
+        for seg in segments[:split_idx]:
+            seg.dirty = False  # 已写进封存卡，不必再刷流式元素
         for seg in segments[split_idx:]:
             seg.created = False
         _logger.info(
@@ -776,7 +846,9 @@ class StreamingController:
                         await self._cardkit_call(session, self._client.cardkit_close_streaming, session.card_id)
                         streaming_closed = True
                     await self._cardkit_call(
-                        session, self._client.cardkit_update, session.card_id,
+                        session,
+                        self._client.cardkit_update,
+                        session.card_id,
                         card,
                     )
                 session.state = SessionState.COMPLETED

@@ -255,7 +255,11 @@ def _escape_md(value: str) -> str:
 
 
 def _build_reasoning_panel(
-    text: str, elapsed_ms: float = 0, *, expanded: bool = False, element_id: str | None = None,
+    text: str,
+    elapsed_ms: float = 0,
+    *,
+    expanded: bool = False,
+    element_id: str | None = None,
     text_element_id: str | None = REASONING_TEXT_ELEMENT_ID,
 ) -> dict:
     if elapsed_ms > 0:
@@ -274,12 +278,14 @@ def _build_reasoning_panel(
             "text_color": "grey",
             "text_size": "notation",
         },
-        elements=[{
-            "tag": "markdown",
-            "content": text,
-            "text_size": "notation",
-            **({"element_id": text_element_id} if text_element_id else {}),
-        }],
+        elements=[
+            {
+                "tag": "markdown",
+                "content": text,
+                "text_size": "notation",
+                **({"element_id": text_element_id} if text_element_id else {}),
+            }
+        ],
         vertical_spacing="8px",
     )
     if element_id:
@@ -401,21 +407,32 @@ def _format_elapsed(ms: float) -> str:
 
 # ---- 过程外层统一面板 ----
 
+
 def _tool_steps(seg: Segment, all_tool_steps: list[ToolDisplayStep]) -> list[ToolDisplayStep]:
     end = seg.tool_end_offset if seg.tool_end_offset else len(all_tool_steps)
-    return all_tool_steps[seg.tool_offset:end]
+    return all_tool_steps[seg.tool_offset : end]
 
 
 def _split_process_and_final(
-    segments: list[Segment], all_tool_steps: list[ToolDisplayStep], *, show_tool_use: bool = True,
+    segments: list[Segment],
+    all_tool_steps: list[ToolDisplayStep],
+    *,
+    show_tool_use: bool = True,
 ) -> tuple[list[Segment], list[Segment]]:
     """拆成（过程段, 最终回答段）.
 
-    最终回答 = 最后一个**会渲染**的工具段之后的回答段；思考段无论何时到达都算过程。
-    同一次模型调用里思考必然先于正文，只有工具调用才开启下一轮，所以分界只看工具：
-    思考经插件 hook 后台队列转发，可能整段晚于正文到达，不能拿它当分界。
+    过程段 = 思考、工具，以及流式期间已被工具事件判定为过渡的正文（``in_panel``）。
+    最终回答 = 没被判定为过渡的正文段，流式期间就一直平铺在正文里，
+    所以完成时不会出现内容从正文被“吸”进面板的跳动。
+    流式期间尚未打标的老卡片（``in_panel`` 全为 False）退回按工具位置切分：
+    最后一个**会渲染**的工具段之后的正文才算最终回答。
     被隐藏（show_tool_use=False）或步骤为空的工具段不作分界。
     """
+    if any(seg.type == SegmentType.ANSWER and seg.in_panel for seg in segments):
+        process = [s for s in segments if s.type != SegmentType.ANSWER or s.in_panel]
+        final = [s for s in segments if s.type == SegmentType.ANSWER and not s.in_panel]
+        return process, final
+
     last_tool = -1
     for i, seg in enumerate(segments):
         if seg.type == SegmentType.TOOL and show_tool_use and _tool_steps(seg, all_tool_steps):
@@ -431,7 +448,12 @@ def _answer_elements(text: str, body_text_size: str) -> list[dict]:
 
 
 def _process_title(
-    reasoning_count: int, tool_count: int, failed_count: int, elapsed_ms: float = 0, *, running: bool = False,
+    reasoning_count: int,
+    tool_count: int,
+    failed_count: int,
+    elapsed_ms: float = 0,
+    *,
+    running: bool = False,
 ) -> str:
     """外层面板标题 `💭 N · 🔧 M · ❌ K · 耗时`（生成中末尾加 ⏳），缺数据的字段省略."""
     parts = []
@@ -540,10 +562,15 @@ def build_complete_card(
         if seg.type == SegmentType.REASONING:
             if seg.text:
                 reasoning_count += 1
-                children.append(_build_reasoning_panel(
-                    seg.text, seg.elapsed_ms, expanded=panel_expanded,
-                    element_id=None, text_element_id=None,
-                ))
+                children.append(
+                    _build_reasoning_panel(
+                        seg.text,
+                        seg.elapsed_ms,
+                        expanded=panel_expanded,
+                        element_id=None,
+                        text_element_id=None,
+                    )
+                )
         elif seg.type == SegmentType.TOOL:
             if not show_tool_use:
                 continue
@@ -558,10 +585,16 @@ def build_complete_card(
     if reasoning_count or tool_count:
         duration = (footer_data or {}).get("duration", 0)
         elapsed_ms = duration * 1000 if isinstance(duration, (int, float)) and duration > 0 else 0
-        elements.append(_build_process_panel(
-            children, reasoning_count=reasoning_count, tool_count=tool_count,
-            failed_count=failed_count, elapsed_ms=elapsed_ms, expanded=panel_expanded,
-        ))
+        elements.append(
+            _build_process_panel(
+                children,
+                reasoning_count=reasoning_count,
+                tool_count=tool_count,
+                failed_count=failed_count,
+                elapsed_ms=elapsed_ms,
+                expanded=panel_expanded,
+            )
+        )
         # 没有最终回答时（拆卡封存、审批中）不写 "Done."，状态由页脚表达
         has_answer = True
     else:

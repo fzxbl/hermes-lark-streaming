@@ -582,6 +582,7 @@ async def test_streaming_panels_sent_collapsed(tmp_path):
 
 
 # ---- 生成过程中思考、工具收进外层面板 ----
+from hermes_lark_streaming.cardkit.builder import _LOADING_ELEMENT_ID as LOADING_ELEMENT_ID  # noqa: E402
 from hermes_lark_streaming.streaming.segment_helper import PROCESS_PANEL_ELEMENT_ID, PROCESS_PANEL_OVERHEAD  # noqa: E402
 
 
@@ -630,10 +631,14 @@ async def test_stream_panel_inserted_before_existing_answer(tmp_path):
     answer_id = next(s.el_id for s in session.segment_state.segments if s.type.value == "answer")
     await controller.observe("in", "tool_start", {"tool_name": "terminal", "tool_call_id": "1"})
     await _flush(controller)
-    panel_add = next(a for a in _batch_actions(client) if a["action"] == "add_elements"
+    actions = _batch_actions(client)
+    # 过渡正文被删掉重建为面板子元素：面板本身落在加载占位前（此时正文已不在卡片正文里）
+    assert [a["params"]["element_ids"] for a in actions if a["action"] == "delete_elements"] == [[answer_id]]
+    panel_add = next(a for a in actions if a["action"] == "add_elements"
                      and a["params"]["elements"][0].get("element_id") == PROCESS_PANEL_ELEMENT_ID)
     assert panel_add["params"]["type"] == "insert_before"
-    assert panel_add["params"]["target_element_id"] == answer_id
+    assert panel_add["params"]["target_element_id"] == LOADING_ELEMENT_ID
+    assert panel_add["params"]["elements"][0]["elements"][0]["element_id"] == f"{answer_id}_p"
     await controller.close()
 
 

@@ -355,7 +355,8 @@ class TestDoFlush:
         session.state = SessionState.STREAMING
         session.card_id = "card_tool_pending_old"
         session.card_msg_id = "msg_tool_pending_old"
-        session.element_count = 175
+        # 172：留出过程面板(3)+搬进面板的正文(1) 的元素预算，仍能触到阈值
+        session.element_count = 172
         session.segment_state.on_answer_delta("pending answer")
         session.tool_use.record_start("read", "file0")
         session.segment_state.on_tool_event(1)
@@ -892,7 +893,8 @@ async def test_image_upload_refreshes_previously_flushed_answer() -> None:
 
 
 @pytest.mark.asyncio
-async def test_new_tool_panel_does_not_restream_unchanged_answer() -> None:
+async def test_tool_boundary_moves_answer_into_panel_without_losing_text() -> None:
+    """过渡正文被搬进面板：只重刷一次到新元素，正文内容不能丢."""
     ctrl = _setup_ctrl()
     session = _make_session("tool-boundary")
     await ctrl._do_create_card(session)
@@ -902,5 +904,8 @@ async def test_new_tool_panel_does_not_restream_unchanged_answer() -> None:
     session.tool_use.record_start("terminal", "pwd")
     session.segment_state.on_tool_event(1)
     await ctrl._do_flush(session)
-    assert ctrl._client.cardkit_stream_element.await_count == calls
+    assert ctrl._client.cardkit_stream_element.await_count == calls + 1
+    streamed_id, streamed_text = ctrl._client.cardkit_stream_element.await_args.args[1:3]
+    assert streamed_id == "answer_0_p"
+    assert streamed_text == "existing answer"
     ctrl._cleanup_session(session)

@@ -58,6 +58,7 @@ class CardSession:
         "session_key",
         "split_disabled",
         "split_index",
+        "stale_element_ids",
         "state",
         "tool_use",
     )
@@ -98,6 +99,8 @@ class CardSession:
         self.process_panel_title = ""  # 已成功发送的标题
         self.process_panel_title_pending: str | None = None
         self.process_panel_ticker: asyncio.Task[None] | None = None
+        # 搬家后待清理的旧元素 id：batch 成功才清，失败留到下一轮重删
+        self.stale_element_ids: set[str] = set()
 
     def stop_process_ticker(self) -> None:
         if self.process_panel_ticker is not None:

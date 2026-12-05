@@ -145,7 +145,8 @@ class StreamCardController(StreamingController):
                 return False
             if text != turn.text:
                 is_clarify_prompt = (
-                    finalize and not turn.text
+                    finalize
+                    and not turn.text
                     and text == t("gateway.clarify.native_stream_placeholder")
                     and any(s.name == "clarify" and s.status == ToolStatus.RUNNING for s in turn.tools.values())
                 )
@@ -179,9 +180,10 @@ class StreamCardController(StreamingController):
         if text.startswith(turn.text):
             session.segment_state.on_answer_delta(text[len(turn.text) :])
         else:
-            # 改写已存在的元素；删除本地对象会让远端旧元素残留并重复展示
+            # 改写已存在的元素；删除本地对象会让远端旧元素残留并重复展示。
+            # 已挪进过程面板的过渡正文不动，只清当前正文段
             for seg in session.active_segments():
-                if seg.type == SegmentType.ANSWER:
+                if seg.type == SegmentType.ANSWER and not seg.in_panel:
                     seg.text = ""
                     seg.dirty = True
             if text:
@@ -308,7 +310,9 @@ class StreamCardController(StreamingController):
             # 完整参数脱敏截断后作为 Input 块（tool_result_chars=0 时不展示）
             input_text = _payload_preview(args, self._cfg.tool_result_chars) if args else ""
             step = tracker.record_start(
-                name, detail[:200] + ("…" if len(detail) > 200 else ""), input_text=input_text,
+                name,
+                detail[:200] + ("…" if len(detail) > 200 else ""),
+                input_text=input_text,
             )
             if step is not None:
                 turn.tools[call_id] = step
@@ -341,9 +345,12 @@ class StreamCardController(StreamingController):
                     except ValueError:
                         result = None
                 answered = (
-                    not error and isinstance(result, dict) and result.get("outcome") == "submitted"
-                    and any(isinstance(r, dict) and r.get("status") == "answered"
-                            for r in (result.get("responses") or []))
+                    not error
+                    and isinstance(result, dict)
+                    and result.get("outcome") == "submitted"
+                    and any(
+                        isinstance(r, dict) and r.get("status") == "answered" for r in (result.get("responses") or [])
+                    )
                 )
                 labels = _t("clarify_answered" if answered else "clarify_ended")
                 turn.clarify_prompt.text = labels["zh_cn" if get_language().startswith("zh") else "en_us"]
@@ -353,14 +360,13 @@ class StreamCardController(StreamingController):
             # 任一工具开始/结束都会改变公平份额，所有工具面板一起重画，保证流式阶段总量也不超预算
             segments.mark_tool_segments_dirty()
             if new_step:
-                segments.on_tool_event(len(turn.tools))
+                segments.on_tool_event(len(turn.tools), promote_answers=self._cfg.show_tool_use)
             else:
                 # 工具结果可能晚于下一段正文，只刷新所属面板，不另建重复步骤。
                 index = list(turn.tools).index(call_id)
                 for seg in segments.segments:
-                    if (
-                        seg.type == SegmentType.TOOL
-                        and seg.tool_offset <= index < (seg.tool_end_offset or len(turn.tools))
+                    if seg.type == SegmentType.TOOL and seg.tool_offset <= index < (
+                        seg.tool_end_offset or len(turn.tools)
                     ):
                         seg.dirty = True
 
